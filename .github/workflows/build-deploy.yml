@@ -85,3 +85,4 @@ jobs:
           AWS_REGION: ${{ env.AWS_REGION }}
         run: |
           serverless deploy --stage $STAGE --region ${{ env.AWS_REGION }}
+          
