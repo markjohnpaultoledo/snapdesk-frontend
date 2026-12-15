@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import express from "express";
 import pg from "pg";
 import { userInfo } from "node:os";
+import { rootCertificates } from "node:tls";
 import { createApp, databaseOptions } from "../server/bootstrap.mjs";
 import { loadEnvironment } from "../server/configuration.mjs";
 import { createRegistrationRouter } from "../server/registration.mjs";
@@ -50,6 +51,19 @@ test("configures and validates an explicit PostgreSQL schema", () => {
   assert.throws(() => databaseOptions("postgresql://localhost/test?schema=a&options=-c%20search_path%3Dpublic"));
   assert.throws(() => databaseOptions("postgresql://localhost/test?schema=snapdesk", "production"));
   assert.deepEqual(databaseOptions("postgresql://localhost/test"), { connectionString: "postgresql://localhost/test" });
+});
+
+test("uses a supplied database CA without disabling certificate or hostname verification", () => {
+  const ca = rootCertificates[0];
+  const options = databaseOptions("postgresql://localhost/test?schema=snapdesk&sslmode=verify-full", "production", ca);
+  const client = new pg.Client(options);
+  assert.equal(client.connectionParameters.ssl.ca, ca);
+  assert.equal(client.connectionParameters.ssl.rejectUnauthorized, true);
+  assert.equal(client.connectionParameters.ssl.checkServerIdentity, undefined);
+  assert.equal(options.options, "-c search_path=snapdesk");
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full&sslrootcert=other", "production", ca), /conflict/);
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full&sslmode=no-verify", "production", ca), /verify-full/);
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", "invalid certificate"));
 });
 
 test("validates the age boundary, dates, and required fields", () => {

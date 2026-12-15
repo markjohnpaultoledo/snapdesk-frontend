@@ -63,6 +63,7 @@ provenance or SBOM attestations for compatibility with the Lambda function's
    | --- | --- |
    | `APP_ORIGIN` | Public HTTPS origin, without a trailing slash or path |
    | `DATABASE_URL` | PostgreSQL URL; add `schema=snapdesk` if using that schema, and `sslmode=verify-full` in production |
+   | `DATABASE_CA_CERT` | Optional PEM-encoded database CA certificate when the server's certificate is not trusted by Node's default CA store |
    | `PAYMONGO_MODE` | `test` or `live` |
    | `PAYMONGO_SECRET_KEY` | Server-side secret matching the selected mode |
    | `PAYMONGO_WEBHOOK_SECRET` | Secret for the configured webhook endpoint |
@@ -75,6 +76,12 @@ provenance or SBOM attestations for compatibility with the Lambda function's
    `openssl rand -base64 32`. Rotating it invalidates outstanding verification
    and password-reset links. SMTP and database access must be available from
    the Lambda network. SES sandbox accounts require verified recipients.
+
+   For Supabase's session pooler, download the root certificate from the
+   project's Database Settings and set its full PEM contents as
+   `DATABASE_CA_CERT`. Keep `sslmode=verify-full` and use the pooler hostname;
+   certificate and hostname verification remain enabled. Do not combine this
+   setting with other SSL options in `DATABASE_URL`.
 3. Choose one configuration method:
 
    - **Lambda environment variables:** After deploying, open the function's

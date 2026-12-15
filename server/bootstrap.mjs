@@ -2,6 +2,8 @@ import express from "express";
 import pg from "pg";
 import nodemailer from "nodemailer";
 import sirv from "sirv";
+import { X509Certificate } from "node:crypto";
+import { createSecureContext } from "node:tls";
 import { createRegistrationRouter } from "./registration.mjs";
 
 function required(env, name) {
@@ -9,13 +11,32 @@ function required(env, name) {
   return env[name];
 }
 
-export function databaseOptions(connectionString, nodeEnv) {
+export function databaseOptions(connectionString, nodeEnv, caCert) {
   const url = new URL(connectionString);
   if (nodeEnv === "production" && url.searchParams.get("sslmode") !== "verify-full") {
     throw new Error("DATABASE_URL must use sslmode=verify-full in production");
   }
+  const options = {};
+  if (caCert) {
+    if (["ssl", "sslcert", "sslkey", "sslrootcert", "uselibpqcompat"].some((key) => url.searchParams.has(key))) {
+      throw new Error("DATABASE_URL SSL options conflict with DATABASE_CA_CERT");
+    }
+    if (url.searchParams.getAll("sslmode").some((mode) => mode !== "verify-full")) {
+      throw new Error("DATABASE_CA_CERT requires sslmode=verify-full");
+    }
+    try {
+      new X509Certificate(caCert);
+      createSecureContext({ ca: caCert });
+    } catch (error) {
+      throw new Error("DATABASE_CA_CERT must contain a valid PEM certificate", { cause: error });
+    }
+    url.searchParams.delete("sslmode");
+    options.ssl = { ca: caCert, rejectUnauthorized: true };
+  }
   const schemas = url.searchParams.getAll("schema");
-  if (schemas.length === 0) return { connectionString };
+  if (schemas.length === 0) {
+    return caCert ? { connectionString: url.toString(), ...options } : { connectionString };
+  }
   if (schemas.length !== 1 || !/^[a-z_][a-z0-9_]{0,62}$/.test(schemas[0])) {
     throw new Error("DATABASE_URL schema must be a lowercase PostgreSQL identifier");
   }
@@ -23,7 +44,7 @@ export function databaseOptions(connectionString, nodeEnv) {
     throw new Error("DATABASE_URL cannot specify both schema and options");
   }
   url.searchParams.delete("schema");
-  return { connectionString: url.toString(), options: `-c search_path=${schemas[0]}` };
+  return { connectionString: url.toString(), options: `-c search_path=${schemas[0]}`, ...options };
 }
 
 export function createApp(env = process.env) {
@@ -63,7 +84,7 @@ export function createApp(env = process.env) {
       verificationKey,
       webhookSecret: required(env, "PAYMONGO_WEBHOOK_SECRET"),
     };
-    const pool = new pg.Pool({ ...databaseOptions(required(env, "DATABASE_URL"), env.NODE_ENV), max: 5, idleTimeoutMillis: 10000 });
+    const pool = new pg.Pool({ ...databaseOptions(required(env, "DATABASE_URL"), env.NODE_ENV, env.DATABASE_CA_CERT), max: 5, idleTimeoutMillis: 10000 });
     pool.on("error", (error) => console.error("Registration database pool error:", error.code || error.name));
     const from = required(env, "SMTP_FROM");
     const transport = nodemailer.createTransport({
