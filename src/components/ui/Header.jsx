@@ -20,6 +20,8 @@ const Header = () => {
   const navigationItems = [
     { name: 'Home', path: '/homepage', icon: 'Home' },
     { name: 'About', path: '/about', icon: 'Users' },
+    { name: 'Sign in', path: '/sign-in', icon: 'LogIn', fullPage: true },
+    { name: 'Register', path: '/register', icon: 'UserPlus', fullPage: true },
     //{ name: 'Services', path: '/services', icon: 'Briefcase' },
     // { name: 'Portfolio', path: '/portfolio', icon: 'FolderOpen' },
     //{ name: 'Contact', path: '/contact', icon: 'Mail' }
@@ -80,6 +82,9 @@ const Header = () => {
       </>
     );
 
+    if (item?.fullPage) {
+      return <a href={item.path} className={baseClasses} onClick={() => isMobile && setIsMobileMenuOpen(false)}>{content}</a>;
+    }
     if (item?.external) {
       return (
         <a
@@ -202,6 +207,9 @@ const Header = () => {
           {/* Mobile Menu Button */}
           <button
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={isMobileMenuOpen}
+            aria-controls="mobile-navigation"
             className="lg:hidden p-2 text-text-secondary hover:text-primary transition-colors duration-300 rounded-lg hover:bg-primary/5"
           >
             <Icon 
@@ -218,7 +226,7 @@ const Header = () => {
             className="fixed inset-0 bg-background/80 backdrop-blur-sm z-40 lg:hidden"
             onClick={() => setIsMobileMenuOpen(false)}
           ></div>
-          <div className="fixed top-16 left-0 right-0 bg-background border-b border-border shadow-strong z-50 lg:hidden">
+          <div id="mobile-navigation" className="fixed top-16 left-0 right-0 bg-background border-b border-border shadow-strong z-50 lg:hidden">
             <nav className="px-4 py-6 space-y-2">
               {navigationItems?.map((item) => (
                 <NavLink key={item?.path} item={item} isMobile />

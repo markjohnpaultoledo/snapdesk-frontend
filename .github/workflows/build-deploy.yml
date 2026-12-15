@@ -8,6 +8,8 @@ on:
 
 env:
   AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+  REGISTRATION_ENABLED: ${{ vars.REGISTRATION_ENABLED }}
+  REGISTRATION_SECRET_ARN: ${{ secrets.REGISTRATION_SECRET_ARN }}
 
 jobs:
   build-and-deploy:

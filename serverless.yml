@@ -4,6 +4,9 @@ frameworkVersion: "3"
 
 provider:
   name: aws
+  environment:
+    REGISTRATION_ENABLED: ${env:REGISTRATION_ENABLED, 'true'}
+    REGISTRATION_SECRET_ARN: ${env:REGISTRATION_SECRET_ARN, ''}
   httpApi:
     cors:
       allowedOrigins: "*"

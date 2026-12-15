@@ -16,6 +16,7 @@ export default defineConfig({
     port: "8080",
     host: "0.0.0.0",
     strictPort: true,
+    proxy: { "/api": "http://localhost:8081" },
     allowedHosts: ['.amazonaws.com', '.cloudfront.net', 'tech.snapdesk.com.au']
   }
 });

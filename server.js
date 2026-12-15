@@ -1,18 +1,8 @@
-import sirv from "sirv";
-import http from "http";
-
-const PORT = process.env.PORT || 8080;
-
-// Serve static files from Vite build
-const serve = sirv("build", {
-  single: true,   // SPA fallback
-  dev: false,
+Promise.all([import("./server/bootstrap.mjs"), import("./server/configuration.mjs")]).then(async ([{ createApp }, { loadEnvironment }]) => {
+  const port = process.env.PORT || 8080;
+  const env = await loadEnvironment(process.env);
+  createApp(env).listen(port, () => console.log(`SnapDesk server listening on port ${port}`));
+}).catch((error) => {
+  console.error("Server startup failed:", error.message);
+  process.exitCode = 1;
 });
-
-http
-  .createServer((req, res) => {
-    serve(req, res);
-  })
-  .listen(PORT, () => {
-    console.log(`Vite app running on port ${PORT}`);
-  });

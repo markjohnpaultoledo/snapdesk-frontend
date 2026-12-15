@@ -50,7 +50,7 @@ const TermsAndConditions = () => {
                 </p>
 
                 <h3>4. Fees & Payments</h3>
-                <p>All fees are quoted in Australian Dollars (AUD) and exclude GST unless stated otherwise.</p>
+                <p>Service fees are quoted in Australian Dollars (AUD) and exclude GST unless stated otherwise. The account registration fee is PHP 100, payable through PayMongo QR Ph.</p>
                 <ul>
                     <li>A 50% deposit is required upon acceptance of a proposal.</li>
                     <li>Remaining payments are due within 30 days of invoicing.</li>

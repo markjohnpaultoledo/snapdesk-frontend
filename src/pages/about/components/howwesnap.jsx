@@ -6,6 +6,8 @@ import Icon from 'components/AppIcon';
 
 import Button from '../../../components/ui/Button';
 
+const showServiceImages = false;
+
 const HowWeSnapIn = () => {
     const [activeProject, setActiveProject] = useState(0);
 
@@ -134,13 +136,13 @@ const HowWeSnapIn = () => {
                                     className="bg-card rounded-xl overflow-hidden ">
 
                                     {/* Project Image */}
-                                    <div className="relative h-[300px] overflow-hidden">
+                                    {showServiceImages && <div className="relative h-[300px] overflow-hidden">
                                         <Image
                                             src={board?.image}
                                             alt={board?.title}
                                             className={`w-full h-full transition-transform duration-700 hover:scale-105 ${board?.imageClassName || 'object-cover'}`} />
 
-                                    </div>
+                                    </div>}
 
                                     {/* Project Metrics */}
                                     <div className="py-6">

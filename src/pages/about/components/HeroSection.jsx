@@ -2,6 +2,8 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import Image from '../../../components/AppImage';
 
+const showTeamPhotos = false;
+
 const HeroSection = () => {
   const teamMembers = [
     {
@@ -54,7 +56,7 @@ const HeroSection = () => {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true }}
           transition={{ duration: 0.7 }}
-          className="mx-auto mb-12 max-w-4xl text-center"
+          className={`mx-auto max-w-4xl text-center ${showTeamPhotos ? 'mb-12' : ''}`}
         >
           <p className="mb-4 inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-white/90">
             About SnapDesk
@@ -69,7 +71,7 @@ const HeroSection = () => {
           </p>
         </motion.div>
 
-        <div className="hidden md:flex items-start justify-center gap-0 mb-20 relative">
+        {showTeamPhotos && <div className="hidden md:flex items-start justify-center gap-0 mb-20 relative">
           <div className="w-full">
             <div className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
               <motion.div
@@ -96,9 +98,9 @@ const HeroSection = () => {
               </motion.div>
             </div>
           </div>
-        </div>
+        </div>}
 
-        <div className="md:hidden">
+        {showTeamPhotos && <div className="md:hidden">
           <div className="grid grid-cols-2 gap-3">
             {teamMembers.map((member) => (
               <article key={`mobile-${member.id}`} className="overflow-hidden rounded-xl border border-white/15 bg-white/10 p-2">
@@ -107,7 +109,7 @@ const HeroSection = () => {
               </article>
             ))}
           </div>
-        </div>
+        </div>}
       </div>
     </section>
   );

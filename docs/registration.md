@@ -1,0 +1,131 @@
+# Paid registration
+
+Registration is disabled by default. It requires Node 20 or newer, PostgreSQL,
+PayMongo Hosted Checkout with QR Ph enabled, and an SES SMTP sender. No PayMongo
+key belongs in the browser or source control. The public key is not needed for
+hosted checkout.
+
+## Flow and components
+
+- `/register` renders `RegistrationForm`. Its props are `onSubmit(details)`,
+  `submitting`, and `error`; its caller owns requests, navigation, and errors.
+- The server stores a registration attempt with a scrypt password hash, then
+  creates a PHP 100 checkout (10,000 centavos). A retry returns the same
+  checkout, rather than creating another payable session.
+- The PayMongo return page is informational; only a verified
+  `checkout_session.payment.paid` webhook with a matching session, mode,
+  amount, and currency creates the account.
+- Verification links expire after 24 hours. An unverified user can sign in to
+  request another. Users can reset their password once the account is created;
+  using the email reset link also verifies that address. Verified users can sign
+  in and sign out. Reset links expire after one hour and invalidate all sessions.
+- An unpaid user can sign in with their username and password to resume their
+  existing checkout. Contact support if those credentials are lost.
+
+Example:
+
+```jsx
+<RegistrationForm onSubmit={handleRegistration} submitting={loading} error={error} />
+```
+
+Server routes are under `/api/registration`, `/api/auth`, and
+`/api/webhooks/paymongo`. JSON mutation requests require the configured origin.
+Authentication and registration status use separate HTTP-only cookies.
+
+## Configuration and deployment
+
+1. Apply `server/registration-schema.sql` using a migration role against the
+   intended PostgreSQL database before enabling registration. The application
+   database user needs access to the schema and the four created tables. For a
+   schema named `snapdesk`, set `DATABASE_URL` securely to the PostgreSQL URL
+   **without** its `schema` query parameter, then run:
+
+   ```sh
+   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
+     -c 'CREATE SCHEMA IF NOT EXISTS snapdesk; SET search_path TO snapdesk;' \
+     -f server/registration-schema.sql
+   ```
+
+   `psql` does not understand the `schema` URL parameter. For the application,
+   add `schema=snapdesk` to its server-side `DATABASE_URL`; the server removes
+   that parameter and sets the PostgreSQL search path. An explicit schema must
+   be a lowercase unquoted identifier and cannot be combined with a URL
+   `options` parameter. Without `schema`, the database user's default search
+   path is used.
+2. Configure these server-side fields, either as Lambda environment variables
+   or in an AWS Secrets Manager JSON string:
+
+   | Field | Description |
+   | --- | --- |
+   | `APP_ORIGIN` | Public HTTPS origin, without a trailing slash or path |
+   | `DATABASE_URL` | PostgreSQL URL; add `schema=snapdesk` if using that schema, and `sslmode=verify-full` in production |
+   | `PAYMONGO_MODE` | `test` or `live` |
+   | `PAYMONGO_SECRET_KEY` | Server-side secret matching the selected mode |
+   | `PAYMONGO_WEBHOOK_SECRET` | Secret for the configured webhook endpoint |
+   | `EMAIL_VERIFICATION_KEY` | At least 32 random bytes, base64 encoded |
+   | `SMTP_HOST`, `SMTP_PORT` | SES outbound SMTP endpoint and `465` or `587` |
+   | `SMTP_USER`, `SMTP_PASSWORD` | SES SMTP credentials |
+   | `SMTP_FROM` | SES-verified sender address |
+
+   Generate the verification key securely, for example with
+   `openssl rand -base64 32`. Rotating it invalidates outstanding verification
+   and password-reset links. SMTP and database access must be available from
+   the Lambda network. SES sandbox accounts require verified recipients.
+3. Choose one configuration method:
+
+   - **Lambda environment variables:** After deploying, open the function's
+     Configuration → Environment variables in the AWS Lambda console. Set the
+     fields above and `REGISTRATION_ENABLED=true`; remove or leave
+     `REGISTRATION_SECRET_ARN` empty. No GitHub variable or Secrets Manager
+     secret is needed. Restrict access to the function's configuration.
+     CloudFormation deployments can overwrite manual environment changes:
+     verify and reapply them after each deployment.
+   - **Secrets Manager:** Create a JSON string secret named with a slash, for
+     example `snapdesk/registration/prod`, so the existing Lambda IAM policy
+     permits access. Set the GitHub Actions variable `REGISTRATION_ENABLED`
+     to `true` and secret `REGISTRATION_SECRET_ARN` to its ARN. Lambda loads
+     the secret at startup; restart instances after rotating it.
+
+   Leave registration disabled until the checks below are complete. If an ARN
+   is configured, Secrets Manager takes precedence over direct environment
+   variables.
+4. Configure PayMongo's webhook URL as
+   `https://<APP_ORIGIN host>/api/webhooks/paymongo`, subscribe to
+   `checkout_session.payment.paid`, and use the matching webhook secret.
+   The test and live modes must use separate keys, webhooks, and data.
+
+For local development, set `REGISTRATION_ENABLED=true` and the fields above as
+server environment variables (without `REGISTRATION_SECRET_ARN`), start the
+server on `PORT=8081`, and run `npm start` for the Vite proxy on port 8080.
+Set `APP_ORIGIN=http://localhost:8080`. Use an isolated test database and a
+test-mode PayMongo key. The server requires HTTPS outside local development.
+
+Run `npm run test:registration` for unit tests. To include database integration
+tests, point standard PostgreSQL `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`
+environment variables at a disposable test database and set
+`RUN_REGISTRATION_DB_TESTS=1`. Tests create and remove their own test schema.
+
+## Before accepting real payments
+
+- Rotate exposed credentials. Verify the complete flow with PayMongo test mode,
+  an externally reachable webhook, real SES test delivery, payment cancellation,
+  retry, delayed or duplicate webhooks, and email delivery failure.
+- Review the registration privacy notice, payment terms, and refund policy
+  with the business and its legal advisers before launch; the refund policy
+  was not supplied.
+- Put trusted edge rate limiting and bot protection in front of the API.
+  The database-backed per-identity limits are not a substitute for edge
+  protection. Size the database and use a connection pooler for Lambda scale.
+- Monitor PayMongo webhook delivery, failed requests, database connectivity,
+  SES bounces, and email delivery. A paid webhook returns an error when email
+  fails so PayMongo can retry; a user can also sign in to resend verification.
+  Reconcile failed deliveries and paid sessions against PayMongo.
+- Checkout sessions do not automatically expire. Unpaid attempts reserve their
+  usernames and email addresses, and remain stored until a safe operational
+  retention and expiry procedure is established. Never delete an attempt or
+  create a replacement checkout without first confirming the original session
+  is expired and not paid or processing. A checkout creation with an unknown
+  outcome older than 23 hours requires manual reconciliation; the server
+  refuses to retry it after the provider's idempotency window.
+- Schedule removal of expired account sessions and rate-limit rows, configure
+  backups and recovery, and establish an account/data deletion process.

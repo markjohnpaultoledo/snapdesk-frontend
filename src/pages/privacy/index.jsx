@@ -41,6 +41,7 @@ const PrivacyPage = () => {
                 <ul className="list-disc pl-5 ml-5">
                     <li>Name, contact details, and business information</li>
                     <li>Payment and billing details</li>
+                    <li>Account registration details, including username, date of birth, gender, password hash, and payment and email verification status</li>
                     <li>Communications and feedback</li>
                     <li>Website and usage data (via analytics)</li>
                     <li>We collect this information directly from you when you visit our website, fill out forms, or engage our services.</li>
@@ -50,6 +51,7 @@ const PrivacyPage = () => {
                 <ul className="list-disc pl-5 ml-5">
                     <li>Deliver Virtual Assistant and IT Support services</li>
                     <li>Communicate with you about inquiries, updates, or payments</li>
+                    <li>Create and secure accounts, confirm registration payments, and verify email addresses</li>
                     <li>Improve our website and client experience</li>
                     <li>Send occasional updates or offers (only with your consent)</li>
                     <li>Comply with Australian laws and regulations</li>
@@ -67,6 +69,7 @@ const PrivacyPage = () => {
                 <p>We only share your data with:</p>
                 <ul className="list-disc pl-5 ml-5">
                     <li>Service providers supporting our operations (e.g., cloud storage, finance, IT tools)</li>
+                    <li>PayMongo for registration payment processing and our email provider for account verification messages</li>
                     <li>Professional advisors (e.g., accountants, legal)</li>
                     <li>Regulators, if required by law</li>
                     <li>We never sell or rent your personal data.</li>

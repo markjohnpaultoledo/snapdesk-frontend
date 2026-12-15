@@ -52,7 +52,7 @@ const About = () => {
 
           <ReliableSupportTeam />
 
-          <AboutTeam />
+          {/* <AboutTeam /> */}
           {/* Origin Story */}
           {/* <OriginStory /> */}
           
