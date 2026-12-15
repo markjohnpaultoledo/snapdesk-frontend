@@ -116,7 +116,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error }
           Join SnapDesk to explore job listings and client requirements as these features become available.
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Pay via QR Ph on PayMongo&apos;s hosted checkout. Once payment is confirmed, we&apos;ll create your account.
+          Once payment is confirmed, we&apos;ll create your account.
           Verify your email before signing in.
         </p>
       </div>
