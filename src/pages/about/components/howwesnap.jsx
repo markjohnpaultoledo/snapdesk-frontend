@@ -51,7 +51,7 @@ const HowWeSnapIn = () => {
             image: 'https://d1c5khxbu1u21j.cloudfront.net/team-tech.jpg',
             imageClassName: 'object-contain bg-muted',
             description: '',
-            link: 'https://tech.snapdesk.com.au',
+            link: 'https://snapdesk.com.au',
             external: true,
             groups: [
                 {

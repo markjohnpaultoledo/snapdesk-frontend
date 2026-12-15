@@ -32,7 +32,7 @@ const Header = () => {
     { name: 'Virtual Assistant', path: '/virtual-assistant', icon: 'BookOpen' },
     {
       name: 'IT and Business Solutions',
-      path: 'https://tech.snapdesk.com.au/',
+      path: 'https://snapdesk.com.au/',
       icon: 'Users',
       external: true
     }

@@ -185,7 +185,7 @@ const FeaturedProjects = () => {
                         className="btn-magnetic rounded-full px-6"
                       >
                         <a
-                          href="https://tech.snapdesk.com.au/services"
+                          href="https://snapdesk.com.au/services"
                           target="_blank"
                           rel="noreferrer"
                         >
