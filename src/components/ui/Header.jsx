@@ -20,12 +20,13 @@ const Header = () => {
   const navigationItems = [
     { name: 'Home', path: '/homepage', icon: 'Home' },
     { name: 'About', path: '/about', icon: 'Users' },
-    { name: 'Sign in', path: '/sign-in', icon: 'LogIn', fullPage: true },
-    { name: 'Register', path: '/register', icon: 'UserPlus', fullPage: true },
     //{ name: 'Services', path: '/services', icon: 'Briefcase' },
     // { name: 'Portfolio', path: '/portfolio', icon: 'FolderOpen' },
     //{ name: 'Contact', path: '/contact', icon: 'Mail' }
   ];
+
+  const registerItem = { name: 'Register', path: '/register', icon: 'UserPlus', fullPage: true };
+  const signInItem = { name: 'Sign in', path: '/sign-in', icon: 'LogIn', fullPage: true };
 
   const secondaryItems = [
     { name: 'Virtual Assistant', path: '/virtual-assistant', icon: 'BookOpen' },
@@ -192,10 +193,12 @@ const Header = () => {
               <NavLink key={item?.path} item={item} />
             ))}
             <MoreDropdown />
+            <NavLink item={registerItem} />
           </nav>
 
           {/* CTA Button */}
           <div className="hidden md:flex items-center space-x-4">
+                  <NavLink item={signInItem} />
                   <Link to="/contact">
                     <Button variant="outline" size="sm" className="btn-magnetic">
                       <Icon name="Calendar" size={16} className="mr-2" />
@@ -232,12 +235,17 @@ const Header = () => {
                 <NavLink key={item?.path} item={item} isMobile />
               ))}
               <div className="border-t border-border pt-4 mt-4 space-y-2">
+                <p className="px-3 text-sm font-medium text-text-secondary">Services</p>
                 {secondaryItems?.map((item) => (
                   <NavLink key={item?.path} item={item} isMobile />
                 ))}
               </div>
-              <div className="flex items-center">
-                <Link to="/contact" className="w-full">
+              <NavLink item={registerItem} isMobile />
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <NavLink item={signInItem} isMobile />
+                </div>
+                <Link to="/contact" className="flex-1" onClick={() => setIsMobileMenuOpen(false)}>
                   <Button variant="outline" size="sm" className="btn-magnetic w-full">
                     <Icon name="Calendar" size={16} className="mr-2" />
                     Schedule Call
