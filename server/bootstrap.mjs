@@ -11,7 +11,15 @@ function required(env, name) {
   return env[name];
 }
 
-export function databaseOptions(connectionString, nodeEnv, caCert) {
+export function databaseOptions(connectionString, nodeEnv, caCert, caCertBase64) {
+  if (caCert && caCertBase64) throw new Error("Set only one of DATABASE_CA_CERT and DATABASE_CA_CERT_BASE64");
+  if (caCertBase64) {
+    const decoded = Buffer.from(caCertBase64, "base64");
+    if (decoded.toString("base64") !== caCertBase64) {
+      throw new Error("DATABASE_CA_CERT_BASE64 must be valid Base64");
+    }
+    caCert = decoded.toString("utf8");
+  }
   const url = new URL(connectionString);
   if (nodeEnv === "production" && url.searchParams.get("sslmode") !== "verify-full") {
     throw new Error("DATABASE_URL must use sslmode=verify-full in production");
@@ -28,7 +36,7 @@ export function databaseOptions(connectionString, nodeEnv, caCert) {
       new X509Certificate(caCert);
       createSecureContext({ ca: caCert });
     } catch (error) {
-      throw new Error("DATABASE_CA_CERT must contain a valid PEM certificate", { cause: error });
+      throw new Error("The database CA must contain a valid PEM certificate", { cause: error });
     }
     url.searchParams.delete("sslmode");
     options.ssl = { ca: caCert, rejectUnauthorized: true };
@@ -84,7 +92,7 @@ export function createApp(env = process.env) {
       verificationKey,
       webhookSecret: required(env, "PAYMONGO_WEBHOOK_SECRET"),
     };
-    const pool = new pg.Pool({ ...databaseOptions(required(env, "DATABASE_URL"), env.NODE_ENV, env.DATABASE_CA_CERT), max: 5, idleTimeoutMillis: 10000 });
+    const pool = new pg.Pool({ ...databaseOptions(required(env, "DATABASE_URL"), env.NODE_ENV, env.DATABASE_CA_CERT, env.DATABASE_CA_CERT_BASE64), max: 5, idleTimeoutMillis: 10000 });
     pool.on("error", (error) => console.error("Registration database pool error:", error.code || error.name));
     const from = required(env, "SMTP_FROM");
     const transport = nodemailer.createTransport({

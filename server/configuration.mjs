@@ -32,9 +32,11 @@ export async function loadEnvironment(env) {
     if (typeof secret[field] !== "string" || !secret[field]) throw new Error(`Missing registration configuration: ${field}`);
     values[field] = secret[field];
   }
-  if (Object.hasOwn(secret, "DATABASE_CA_CERT")) {
-    if (typeof secret.DATABASE_CA_CERT !== "string" || !secret.DATABASE_CA_CERT) throw new Error("Invalid registration configuration: DATABASE_CA_CERT");
-    values.DATABASE_CA_CERT = secret.DATABASE_CA_CERT;
+  for (const field of ["DATABASE_CA_CERT", "DATABASE_CA_CERT_BASE64"]) {
+    if (Object.hasOwn(secret, field)) {
+      if (typeof secret[field] !== "string" || !secret[field]) throw new Error(`Invalid registration configuration: ${field}`);
+      values[field] = secret[field];
+    }
   }
   return { ...env, ...values };
 }

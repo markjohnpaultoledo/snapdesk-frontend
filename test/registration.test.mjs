@@ -39,6 +39,7 @@ test("accepts direct Lambda environment configuration and still validates requir
   };
   const loaded = await loadEnvironment(env);
   assert.doesNotThrow(() => createApp(loaded));
+  assert.doesNotThrow(() => createApp({ ...loaded, DATABASE_CA_CERT_BASE64: Buffer.from(rootCertificates[0]).toString("base64") }));
   assert.throws(() => createApp({ ...loaded, PAYMONGO_WEBHOOK_SECRET: "" }), /PAYMONGO_WEBHOOK_SECRET/);
 });
 
@@ -61,6 +62,12 @@ test("uses a supplied database CA without disabling certificate or hostname veri
   assert.equal(client.connectionParameters.ssl.rejectUnauthorized, true);
   assert.equal(client.connectionParameters.ssl.checkServerIdentity, undefined);
   assert.equal(options.options, "-c search_path=snapdesk");
+  const encoded = Buffer.from(ca).toString("base64");
+  const encodedOptions = databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", undefined, encoded);
+  assert.equal(new pg.Client(encodedOptions).connectionParameters.ssl.ca, ca);
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", ca, encoded), /Set only one/);
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", undefined, "invalid!"), /valid Base64/);
+  assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", undefined, Buffer.from("invalid").toString("base64")), /valid PEM/);
   assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full&sslrootcert=other", "production", ca), /conflict/);
   assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full&sslmode=no-verify", "production", ca), /verify-full/);
   assert.throws(() => databaseOptions("postgresql://localhost/test?sslmode=verify-full", "production", "invalid certificate"));
