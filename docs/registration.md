@@ -34,6 +34,10 @@ Authentication and registration status use separate HTTP-only cookies.
 
 ## Configuration and deployment
 
+The deployment workflow builds a single `linux/amd64` image without Buildx
+provenance or SBOM attestations for compatibility with the Lambda function's
+`x86_64` architecture and supported image manifests.
+
 1. Apply `server/registration-schema.sql` using a migration role against the
    intended PostgreSQL database before enabling registration. The application
    database user needs access to the schema and the four created tables. For a
