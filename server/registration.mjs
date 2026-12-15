@@ -154,24 +154,24 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     } finally {
       client.release();
     }
-    await sendVerification(id);
+    if (config.requireEmailVerification) await sendVerification(id);
     res.json({ received: true });
   }));
 
   router.use(express.json({ limit: "16kb" }));
-  router.get("/registration/config", (req, res) => res.json({ enabled: true }));
+  router.get("/registration/config", (req, res) => res.json({ enabled: true, verificationRequired: config.requireEmailVerification }));
 
   router.post("/registration", allowedOrigin, rateLimit("register", 20), asyncRoute(async (req, res) => {
     const data = validateRegistration(req.body);
-    if (!data) return res.status(400).json({ error: "Please check your details. You must be 18 or older, and your username must use 3–64 letters, numbers, dots, underscores or hyphens." });
+    if (!data) return res.status(400).json({ error: "Please check your details, including your address and contact number. You must be 18 or older, and your username must use 3–64 letters, numbers, dots, underscores or hyphens." });
     const id = randomUUID();
     const token = randomToken();
     const passwordHash = await hashPassword(data.password);
     try {
       await pool.query(
-        `INSERT INTO registration_attempts (id, full_name, email, username, birthday, gender, password_hash, status_token_hash)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [id, data.fullName, data.email, data.username, data.birthday, data.gender, passwordHash, digest(token)]
+        `INSERT INTO registration_attempts (id, full_name, email, address, contact_number, username, birthday, gender, password_hash, status_token_hash)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [id, data.fullName, data.email, data.address, data.contactNumber, data.username, data.birthday, data.gender, passwordHash, digest(token)]
       );
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "Registration could not be started. If you already registered, sign in to continue." });
@@ -186,14 +186,14 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     const attempt = await getAttempt(req);
     res.set("Cache-Control", "no-store");
     if (!attempt) return res.status(404).json({ error: "Registration not found. Sign in to continue." });
-    res.json({ status: attempt.paid_at ? "paid" : "pending" });
+    res.json({ status: attempt.paid_at ? "paid" : "pending", verificationRequired: config.requireEmailVerification });
   }));
 
   router.post("/registration/checkout", allowedOrigin, rateLimit("checkout", 30), asyncRoute(async (req, res) => {
     const attempt = await getAttempt(req);
     if (!attempt) return res.status(404).json({ error: "Registration not found. Sign in to continue." });
     const checkoutUrl = await ensureCheckout(attempt.id);
-    res.json({ checkoutUrl, status: checkoutUrl ? "pending" : "paid" });
+    res.json({ checkoutUrl, status: checkoutUrl ? "pending" : "paid", verificationRequired: config.requireEmailVerification });
   }));
 
   router.post("/auth/verify-email", allowedOrigin, rateLimit("verify", 30), asyncRoute(async (req, res) => {
@@ -270,7 +270,7 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
       cookie(res, "registration", token, 30 * 24 * 60 * 60 * 1000);
       return res.json({ status: "pending" });
     }
-    if (!attempt.email_verified_at) {
+    if (config.requireEmailVerification && !attempt.email_verified_at) {
       await sendVerification(attempt.id, true);
       return res.json({ status: "verification_required" });
     }
@@ -287,7 +287,8 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     const result = await pool.query(
       `SELECT r.full_name, r.username FROM account_sessions s
        JOIN accounts a ON a.id = s.account_id JOIN registration_attempts r ON r.id = a.id
-       WHERE s.token_hash = $1 AND s.expires_at > now() AND a.email_verified_at IS NOT NULL`, [digest(token)]
+       WHERE s.token_hash = $1 AND s.expires_at > now()
+         AND (NOT $2::boolean OR a.email_verified_at IS NOT NULL)`, [digest(token), config.requireEmailVerification]
     );
     if (!result.rows.length) return res.status(401).json({ error: "Not signed in." });
     res.json({ fullName: result.rows[0].full_name, username: result.rows[0].username });

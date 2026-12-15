@@ -7,6 +7,7 @@ provider:
   environment:
     REGISTRATION_ENABLED: ${env:REGISTRATION_ENABLED, 'true'}
     REGISTRATION_SECRET_ARN: ${env:REGISTRATION_SECRET_ARN, ''}
+    EMAIL_VERIFICATION_REQUIRED: ${env:EMAIL_VERIFICATION_REQUIRED, 'false'}
   httpApi:
     cors:
       allowedOrigins: "*"

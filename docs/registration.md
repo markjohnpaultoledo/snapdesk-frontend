@@ -8,24 +8,31 @@ hosted checkout.
 ## Flow and components
 
 - `/register` renders `RegistrationForm`. Its props are `onSubmit(details)`,
-  `submitting`, and `error`; its caller owns requests, navigation, and errors.
+  `submitting`, `error`, and `verificationRequired`; its caller owns requests,
+  navigation, and errors.
 - The server stores a registration attempt with a scrypt password hash, then
   creates a PHP 100 checkout (10,000 centavos). A retry returns the same
   checkout, rather than creating another payable session.
+- Registration requires an address and contact number. These are stored on the
+  registration attempt; existing attempts created before these fields were
+  added retain null values.
 - The PayMongo return page is informational; only a verified
   `checkout_session.payment.paid` webhook with a matching session, mode,
   amount, and currency creates the account.
-- Verification links expire after 24 hours. An unverified user can sign in to
-  request another. Users can reset their password once the account is created;
-  using the email reset link also verifies that address. Verified users can sign
-  in and sign out. Reset links expire after one hour and invalidate all sessions.
+- Email verification is temporarily optional by default. Paid users can sign in
+  without verification; their email is not marked verified. Set
+  `EMAIL_VERIFICATION_REQUIRED=true` to require verification again. Unverified
+  accounts and their existing sessions will then require verification. Links
+  expire after 24 hours, and signing in requests another. Password reset remains
+  available by email; reset links expire after one hour and invalidate sessions.
+  Using a reset link also verifies the address.
 - An unpaid user can sign in with their username and password to resume their
   existing checkout. Contact support if those credentials are lost.
 
 Example:
 
 ```jsx
-<RegistrationForm onSubmit={handleRegistration} submitting={loading} error={error} />
+<RegistrationForm onSubmit={handleRegistration} submitting={loading} error={error} verificationRequired={verificationRequired} />
 ```
 
 Server routes are under `/api/registration`, `/api/auth`, and
@@ -39,7 +46,9 @@ provenance or SBOM attestations for compatibility with the Lambda function's
 `x86_64` architecture and supported image manifests.
 
 1. Apply `server/registration-schema.sql` using a migration role against the
-   intended PostgreSQL database before enabling registration. The application
+   intended PostgreSQL database before deploying this version or enabling
+   registration. Reapply it to existing installations to add the address and
+   contact number columns without changing existing records. The application
    database user needs access to the schema and the four created tables. For a
    schema named `snapdesk`, set `DATABASE_URL` securely to the PostgreSQL URL
    **without** its `schema` query parameter, then run:
@@ -69,6 +78,7 @@ provenance or SBOM attestations for compatibility with the Lambda function's
    | `PAYMONGO_SECRET_KEY` | Server-side secret matching the selected mode |
    | `PAYMONGO_WEBHOOK_SECRET` | Secret for the configured webhook endpoint |
    | `EMAIL_VERIFICATION_KEY` | At least 32 random bytes, base64 encoded |
+   | `EMAIL_VERIFICATION_REQUIRED` | Optional; set to `true` to require email verification before sign-in (default `false`) |
    | `SMTP_HOST`, `SMTP_PORT` | SES outbound SMTP endpoint and `465` or `587` |
    | `SMTP_USER`, `SMTP_PASSWORD` | SES SMTP credentials |
    | `SMTP_FROM` | SES-verified sender address |
@@ -133,8 +143,9 @@ environment variables at a disposable test database and set
   The database-backed per-identity limits are not a substitute for edge
   protection. Size the database and use a connection pooler for Lambda scale.
 - Monitor PayMongo webhook delivery, failed requests, database connectivity,
-  SES bounces, and email delivery. A paid webhook returns an error when email
-  fails so PayMongo can retry; a user can also sign in to resend verification.
+  SES bounces, and email delivery. When email verification is required, a paid
+  webhook returns an error if verification email fails so PayMongo can retry;
+  a user can also sign in to resend verification.
   Reconcile failed deliveries and paid sessions against PayMongo.
 - Checkout sessions do not automatically expire. Unpaid attempts reserve their
   usernames and email addresses, and remain stored until a safe operational

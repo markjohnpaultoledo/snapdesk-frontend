@@ -2,6 +2,8 @@ CREATE TABLE IF NOT EXISTS registration_attempts (
   id uuid PRIMARY KEY,
   full_name varchar(200) NOT NULL,
   email varchar(254) NOT NULL UNIQUE,
+  address varchar(500),
+  contact_number varchar(40),
   username varchar(64) NOT NULL UNIQUE,
   birthday date NOT NULL,
   gender varchar(10) NOT NULL CHECK (gender IN ('male', 'female')),
@@ -12,6 +14,8 @@ CREATE TABLE IF NOT EXISTS registration_attempts (
   paid_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS address varchar(500);
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS contact_number varchar(40);
 
 CREATE TABLE IF NOT EXISTS accounts (
   id uuid PRIMARY KEY REFERENCES registration_attempts(id),

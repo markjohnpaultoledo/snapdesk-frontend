@@ -14,6 +14,8 @@ import { digest, hashPassword, randomToken, validateRegistration, validPaymongoS
 const details = {
   fullName: "Example Person",
   email: "person@example.com",
+  address: "123 Example Street, Manila, 1000, Philippines",
+  contactNumber: "+63 912 345 6789",
   username: "example.user",
   birthday: "1990-01-01",
   gender: "female",
@@ -41,6 +43,7 @@ test("accepts direct Lambda environment configuration and still validates requir
   assert.doesNotThrow(() => createApp(loaded));
   assert.doesNotThrow(() => createApp({ ...loaded, DATABASE_CA_CERT_BASE64: Buffer.from(rootCertificates[0]).toString("base64") }));
   assert.throws(() => createApp({ ...loaded, PAYMONGO_WEBHOOK_SECRET: "" }), /PAYMONGO_WEBHOOK_SECRET/);
+  assert.throws(() => createApp({ ...loaded, EMAIL_VERIFICATION_REQUIRED: "invalid" }), /EMAIL_VERIFICATION_REQUIRED/);
 });
 
 test("configures and validates an explicit PostgreSQL schema", () => {
@@ -83,6 +86,43 @@ test("validates the age boundary, dates, and required fields", () => {
   assert.equal(validateRegistration({ ...details, email: "attacker@example.com,other@example.com" }, now), null);
 });
 
+test("requires a nonblank address and a usable contact number", () => {
+  const normalized = validateRegistration({ ...details, address: "  123 Example Street  ", contactNumber: " +63 912 345 6789 " });
+  assert.equal(normalized.address, "123 Example Street");
+  assert.equal(normalized.contactNumber, "+63 912 345 6789");
+  assert.equal(validateRegistration({ ...details, address: "  " }), null);
+  assert.equal(validateRegistration({ ...details, address: "address\0" }), null);
+  assert.equal(validateRegistration({ ...details, address: "a".repeat(501) }), null);
+  assert.equal(validateRegistration({ ...details, address: undefined }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "" }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "123-456" }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "not a phone number" }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "1".repeat(21) }), null);
+});
+
+test("adds contact fields to existing registration records", { skip: process.env.RUN_REGISTRATION_DB_TESTS !== "1" }, async () => {
+  const schema = `registration_migration_${randomUUID().replaceAll("-", "")}`;
+  const pool = new pg.Pool();
+  const client = await pool.connect();
+  try {
+    await client.query(`CREATE SCHEMA ${schema}`);
+    await client.query(`SET search_path TO ${schema}`);
+    await client.query("CREATE TABLE registration_attempts (id uuid PRIMARY KEY, full_name varchar(200) NOT NULL)");
+    const id = randomUUID();
+    await client.query("INSERT INTO registration_attempts (id, full_name) VALUES ($1, $2)", [id, "Existing Person"]);
+    const migration = await readFile(new URL("../server/registration-schema.sql", import.meta.url), "utf8");
+    await client.query(migration);
+    await client.query(migration);
+    const result = await client.query("SELECT full_name, address, contact_number FROM registration_attempts WHERE id = $1", [id]);
+    assert.deepEqual(result.rows[0], { full_name: "Existing Person", address: null, contact_number: null });
+  } finally {
+    await client.query("SET search_path TO public");
+    await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    client.release();
+    await pool.end();
+  }
+});
+
 test("rejects modified and stale webhook signatures and verification tokens", () => {
   const body = Buffer.from('{"data":{}}');
   const timestamp = Math.floor(Date.now() / 1000);
@@ -107,7 +147,7 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
   if (process.env.PGPORT) url.searchParams.set("port", process.env.PGPORT);
   url.searchParams.set("schema", schema);
   const pool = new pg.Pool(databaseOptions(url.toString()));
-  const config = { origin: "https://snapdesk.test", webhookSecret: "webhook-test-key", verificationKey: "verification-test-key", live: false };
+  const config = { origin: "https://snapdesk.test", webhookSecret: "webhook-test-key", verificationKey: "verification-test-key", live: false, requireEmailVerification: true };
   let checkoutCount = 0;
   let mailAttempts = 0;
   const emails = [];
@@ -138,9 +178,16 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
 
     let response = await post("/registration", { ...details, birthday: "2020-01-01" });
     assert.equal(response.status, 400);
+    response = await post("/registration", { ...details, address: "" });
+    assert.equal(response.status, 400);
+    response = await post("/registration", { ...details, contactNumber: "123" });
+    assert.equal(response.status, 400);
+    assert.equal(checkoutCount, 0);
     response = await post("/registration", details);
     assert.equal(response.status, 201);
     assert.equal((await response.json()).checkoutUrl, "https://checkout.paymongo.com/cs_test123");
+    const storedDetails = await pool.query("SELECT address, contact_number FROM registration_attempts WHERE username = $1", [details.username]);
+    assert.deepEqual(storedDetails.rows[0], { address: details.address, contact_number: details.contactNumber });
     const cookie = response.headers.get("set-cookie").split(";")[0];
     response = await post("/registration/checkout", {}, { cookie });
     assert.equal(response.status, 200);
@@ -152,11 +199,11 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
     assert.equal(Number((await pool.query("SELECT count(*) FROM accounts")).rows[0].count), 0);
 
     const attempt = (await pool.query("SELECT id FROM registration_attempts")).rows[0];
-    const webhook = (amount = 10000) => ({
+    const webhook = (amount = 10000, id = attempt.id, checkoutId = "cs_test123") => ({
       event_type: "send.webhook",
       data: { type: "checkout_session.payment.paid", livemode: false, data: {
-        id: "cs_test123",
-        attributes: { reference_number: attempt.id, payments: [{ attributes: { status: "paid", amount, currency: "PHP" } }] },
+        id: checkoutId,
+        attributes: { reference_number: id, payments: [{ attributes: { status: "paid", amount, currency: "PHP" } }] },
       } },
     });
     const sendWebhook = (payload, signatureOverride) => {
@@ -236,12 +283,53 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
       [unverifiedId, await hashPassword("initial secure password"), digest(randomToken())]
     );
     await pool.query("INSERT INTO accounts (id, verification_nonce, verification_expires_at) VALUES ($1, $2, now() + interval '24 hours')", [unverifiedId, randomToken()]);
+    config.requireEmailVerification = false;
+    response = await fetch(`${base}/registration/config`);
+    assert.equal((await response.json()).verificationRequired, false);
+    response = await fetch(`${base}/registration/status`, { headers: { cookie } });
+    assert.equal((await response.json()).verificationRequired, false);
+    const emailCount = emails.length;
+    response = await post("/auth/sign-in", { username: "another", password: "initial secure password" });
+    assert.equal((await response.json()).status, "signed_in");
+    const unverifiedSession = response.headers.get("set-cookie").split(";")[0];
+    response = await fetch(`${base}/auth/session`, { headers: { cookie: unverifiedSession } });
+    assert.equal(response.status, 200);
+    assert.equal(emails.length, emailCount);
+    assert.equal((await pool.query("SELECT email_verified_at FROM accounts WHERE id = $1", [unverifiedId])).rows[0].email_verified_at, null);
+    config.requireEmailVerification = true;
+    response = await fetch(`${base}/registration/config`);
+    assert.equal((await response.json()).verificationRequired, true);
+    response = await fetch(`${base}/auth/session`, { headers: { cookie: unverifiedSession } });
+    assert.equal(response.status, 401);
+    response = await post("/auth/sign-in", { username: "another", password: "initial secure password" });
+    assert.equal((await response.json()).status, "verification_required");
+    config.requireEmailVerification = false;
     response = await post("/auth/forgot-password", { email: "another@example.com" });
     assert.equal(response.status, 200);
     const unverifiedReset = emails.at(-1).link.split("#")[1];
     response = await post("/auth/reset-password", { token: unverifiedReset, password: "replacement secure password" });
     assert.equal(response.status, 200);
     response = await post("/auth/sign-in", { username: "another", password: "replacement secure password" });
+    assert.equal((await response.json()).status, "signed_in");
+
+    const newId = randomUUID();
+    await pool.query(
+      `INSERT INTO registration_attempts (id, full_name, email, username, birthday, gender, password_hash, status_token_hash, checkout_id)
+       VALUES ($1, 'New Person', 'new@example.com', 'new-user', '1990-01-01', 'female', $2, $3, 'cs_test456')`,
+      [newId, await hashPassword("initial secure password"), digest(randomToken())]
+    );
+    response = await post("/auth/sign-in", { username: "new-user", password: "initial secure password" });
+    assert.equal((await response.json()).status, "pending");
+    const beforeWebhookEmails = emails.length;
+    response = await sendWebhook(webhook(9999, newId, "cs_test456"));
+    assert.equal(response.status, 400);
+    response = await sendWebhook(webhook(10000, newId, "cs_test456"));
+    assert.equal(response.status, 200);
+    response = await sendWebhook(webhook(10000, newId, "cs_test456"));
+    assert.equal(response.status, 200);
+    assert.equal(emails.length, beforeWebhookEmails);
+    assert.equal((await pool.query("SELECT email_verified_at FROM accounts WHERE id = $1", [newId])).rows[0].email_verified_at, null);
+    response = await post("/auth/sign-in", { username: "new-user", password: "initial secure password" });
     assert.equal((await response.json()).status, "signed_in");
   } finally {
     if (server) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

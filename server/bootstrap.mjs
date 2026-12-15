@@ -74,6 +74,9 @@ export function createApp(env = process.env) {
   });
 
   if (env.REGISTRATION_ENABLED === "true") {
+    if (env.EMAIL_VERIFICATION_REQUIRED && !["true", "false"].includes(env.EMAIL_VERIFICATION_REQUIRED)) {
+      throw new Error("EMAIL_VERIFICATION_REQUIRED must be true or false");
+    }
     const origin = new URL(required(env, "APP_ORIGIN"));
     if (origin.origin !== env.APP_ORIGIN || (origin.protocol !== "https:" && !(env.NODE_ENV !== "production" && origin.hostname === "localhost" && origin.protocol === "http:"))) {
       throw new Error("APP_ORIGIN must be an HTTPS origin without a path");
@@ -90,6 +93,7 @@ export function createApp(env = process.env) {
       origin: origin.origin,
       live: mode === "live",
       verificationKey,
+      requireEmailVerification: env.EMAIL_VERIFICATION_REQUIRED === "true",
       webhookSecret: required(env, "PAYMONGO_WEBHOOK_SECRET"),
     };
     const pool = new pg.Pool({ ...databaseOptions(required(env, "DATABASE_URL"), env.NODE_ENV, env.DATABASE_CA_CERT, env.DATABASE_CA_CERT_BASE64), max: 5, idleTimeoutMillis: 10000 });

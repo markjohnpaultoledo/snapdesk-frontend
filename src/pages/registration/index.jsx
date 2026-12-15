@@ -44,13 +44,17 @@ function Message({ children, error = false }) {
 
 export function RegistrationPage() {
   const [enabled, setEnabled] = useState(null);
+  const [verificationRequired, setVerificationRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     request("/registration/config").then((result) => {
-      if (active) setEnabled(result.enabled);
+      if (active) {
+        setEnabled(result.enabled);
+        setVerificationRequired(result.verificationRequired);
+      }
     }).catch(() => {
       if (active) setEnabled(false);
     });
@@ -71,7 +75,7 @@ export function RegistrationPage() {
 
   return <Page>
     {enabled === null ? <Message>Checking registration availability…</Message> : enabled ? <>
-      <RegistrationForm onSubmit={submit} submitting={submitting} error={error} />
+      <RegistrationForm onSubmit={submit} submitting={submitting} error={error} verificationRequired={verificationRequired} />
       <p className="mt-6 text-sm text-slate-600">Already started? <Link to="/sign-in" className={linkStyle}>Sign in to continue</Link>.</p>
     </> : <>
       <h1 className="mb-3 text-2xl font-bold text-slate-900">Registration unavailable</h1>
@@ -82,6 +86,7 @@ export function RegistrationPage() {
 
 export function PaymentReturnPage() {
   const [status, setStatus] = useState("loading");
+  const [verificationRequired, setVerificationRequired] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -94,6 +99,7 @@ export function PaymentReturnPage() {
         const result = await request("/registration/status");
         if (!active) return;
         setStatus(result.status);
+        setVerificationRequired(result.verificationRequired);
         if (result.status === "pending" && ++checks < 10) timer = setTimeout(check, 3000);
       } catch (err) {
         if (active) { setError(err.message); setStatus("error"); }
@@ -108,7 +114,10 @@ export function PaymentReturnPage() {
     setError("");
     try {
       const result = await request("/registration/checkout", {});
-      if (result.status === "paid") setStatus("paid");
+      if (result.status === "paid") {
+        setStatus("paid");
+        setVerificationRequired(result.verificationRequired);
+      }
       else openCheckout(result.checkoutUrl);
     } catch (err) {
       setError(err.message);
@@ -123,6 +132,7 @@ export function PaymentReturnPage() {
     try {
       const result = await request("/registration/status");
       setStatus(result.status);
+      setVerificationRequired(result.verificationRequired);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -133,7 +143,9 @@ export function PaymentReturnPage() {
   return <Page>
     <h1 className="mb-4 text-2xl font-bold text-slate-900">Registration payment</h1>
     {status === "loading" && <Message>Checking your payment status…</Message>}
-    {status === "paid" && <Message>Payment confirmed. Check your email for a verification link, then sign in. If the email does not arrive, sign in to request another.</Message>}
+    {status === "paid" && <Message>{verificationRequired
+      ? "Payment confirmed. Check your email for a verification link, then sign in. If the email does not arrive, sign in to request another."
+      : "Payment confirmed. You can now sign in."}</Message>}
     {status === "pending" && <>
       <Message>We haven&apos;t confirmed your payment yet. Confirmation can take a little time. If you haven&apos;t paid, you can return to the same checkout.</Message>
       <div className="mt-6 flex flex-wrap gap-3">

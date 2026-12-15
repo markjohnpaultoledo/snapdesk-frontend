@@ -16,17 +16,27 @@ const fieldClassName =
 /**
  * Collects registration details. The caller owns submission and payment state.
  */
-export default function RegistrationForm({ onSubmit, submitting = false, error }) {
+export default function RegistrationForm({ onSubmit, submitting = false, error, verificationRequired = false }) {
   const id = React.useId();
   const handleSubmit = (event) => {
     event.preventDefault();
     const form = event.currentTarget;
+    const address = form.elements.namedItem("address");
+    const contactNumber = form.elements.namedItem("contactNumber");
+    const phone = contactNumber.value.trim();
+    const digitCount = phone.replace(/\D/g, "").length;
+    address.setCustomValidity(address.value.trim() ? "" : "Enter your address.");
+    contactNumber.setCustomValidity(phone && (!/^[+0-9().\s-]+$/.test(phone) || digitCount < 7 || digitCount > 20)
+      ? "Enter a contact number with 7 to 20 digits."
+      : "");
     if (!form.reportValidity()) return;
 
     const data = new FormData(form);
     onSubmit({
       fullName: data.get("fullName").trim(),
       email: data.get("email").trim(),
+      address: data.get("address").trim(),
+      contactNumber: data.get("contactNumber").trim(),
       username: data.get("username").trim(),
       birthday: data.get("birthday"),
       gender: data.get("gender"),
@@ -63,7 +73,27 @@ export default function RegistrationForm({ onSubmit, submitting = false, error }
           </label>
           <input id={`${id}-email`} name="email" type="email" autoComplete="email" required maxLength={254} aria-describedby={`${id}-email-hint`} className={fieldClassName} />
           <p id={`${id}-email-hint`} className="mt-1 text-sm text-slate-600">
-            You will need to verify this address before signing in.
+            {verificationRequired ? "You will need to verify this address before signing in." : "Use an address you can access for account recovery."}
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor={`${id}-address`} className="text-sm font-medium text-slate-900">
+            Address
+          </label>
+          <textarea id={`${id}-address`} name="address" autoComplete="street-address" required maxLength={500} rows={3} aria-describedby={`${id}-address-hint`} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+          <p id={`${id}-address-hint`} className="mt-1 text-sm text-slate-600">
+            Include your city, postal code and country.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor={`${id}-contact-number`} className="text-sm font-medium text-slate-900">
+            Contact number
+          </label>
+          <input id={`${id}-contact-number`} name="contactNumber" type="tel" autoComplete="tel" required maxLength={40} aria-describedby={`${id}-contact-number-hint`} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+          <p id={`${id}-contact-number-hint`} className="mt-1 text-sm text-slate-600">
+            Enter 7 to 20 digits; include the country code if applicable.
           </p>
         </div>
 
@@ -117,7 +147,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error }
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Once payment is confirmed, we&apos;ll create your account.
-          Verify your email before signing in.
+          {verificationRequired && " Verify your email before signing in."}
         </p>
       </div>
 
