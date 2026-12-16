@@ -282,6 +282,7 @@ export function AccountPage() {
   const navigate = useNavigate();
   const [account, setAccount] = useState(null);
   const [error, setError] = useState("");
+  const [choosingRole, setChoosingRole] = useState(false);
   useEffect(() => {
     let active = true;
     request("/auth/session").then((result) => { if (active) setAccount(result); }).catch((err) => { if (active) setError(err.message); });
@@ -293,16 +294,36 @@ export function AccountPage() {
       navigate("/sign-in");
     } catch (err) { setError(err.message); }
   }
+  async function selectRole(event) {
+    event.preventDefault();
+    const accountRole = new FormData(event.currentTarget).get("accountRole");
+    setChoosingRole(true);
+    setError("");
+    try {
+      const result = await request("/auth/role", { accountRole });
+      setAccount((previous) => ({ ...previous, accountRole: result.accountRole }));
+    } catch (err) { setError(err.message); }
+    finally { setChoosingRole(false); }
+  }
   return <Page>
     <h1 className="mb-4 text-2xl font-bold text-slate-900">Your account</h1>
-    {error && <Message error>{error} <Link to="/sign-in" className={linkStyle}>Sign in</Link></Message>}
+    {error && <Message error>{error} {!account && <Link to="/sign-in" className={linkStyle}>Sign in</Link>}</Message>}
     {!account && !error && <Message>Loading your account…</Message>}
     {account && <>
       <p className="text-slate-700">Welcome, {account.fullName}.</p>
+      {!account.accountRole && <form onSubmit={selectRole} className="mt-6 space-y-4" aria-busy={choosingRole}>
+        <fieldset disabled={choosingRole} className="space-y-3">
+          <legend className="font-semibold">Choose your account type</legend>
+          <p className="text-sm text-slate-600">Choose one role. This selection cannot be changed here.</p>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" name="accountRole" value="client" required /> Client: post jobs and review applicants</label>
+          <label className="flex items-center gap-2 text-sm"><input type="radio" name="accountRole" value="talent" required /> Talent: find jobs and apply</label>
+        </fieldset>
+        <Button type="submit" loading={choosingRole}>Save account type</Button>
+      </form>}
       <nav aria-label="Account" className="mt-6 flex flex-wrap gap-4 text-sm">
-        <Link to="/jobs" className={linkStyle}>Find jobs</Link>
-        <Link to="/profile" className={linkStyle}>Your profile</Link>
-        <Link to="/applications" className={linkStyle}>Your applications</Link>
+        {account.accountRole === "talent" && <><Link to="/jobs" className={linkStyle}>Find jobs</Link><Link to="/applications" className={linkStyle}>Your applications</Link></>}
+        {account.accountRole === "client" && <Link to="/client/jobs" className={linkStyle}>Manage your jobs</Link>}
+        {account.accountRole && <Link to="/profile" className={linkStyle}>Your profile</Link>}
         {account.isAdmin && <Link to="/admin/jobs" className={linkStyle}>Manage jobs</Link>}
       </nav>
       <Button className="mt-6" variant="outline" onClick={signOut}>Sign out</Button>

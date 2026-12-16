@@ -19,6 +19,7 @@ const details = {
   username: "example.user",
   birthday: "1990-01-01",
   gender: "female",
+  accountRole: "talent",
   password: "a long enough password",
 };
 
@@ -82,6 +83,9 @@ test("validates the age boundary, dates, and required fields", () => {
   assert.equal(validateRegistration({ ...details, birthday: "2008-03-02" }, now), null);
   assert.equal(validateRegistration({ ...details, birthday: "2007-02-29" }, now), null);
   assert.equal(validateRegistration({ ...details, gender: "" }, now), null);
+  assert.equal(validateRegistration({ ...details, accountRole: "admin" }, now), null);
+  assert.equal(validateRegistration({ ...details, accountRole: undefined }, now), null);
+  assert.equal(validateRegistration({ ...details, accountRole: "client" }, now).accountRole, "client");
   assert.equal(validateRegistration({ ...details, username: " " }, now), null);
   assert.equal(validateRegistration({ ...details, email: "attacker@example.com,other@example.com" }, now), null);
 });
@@ -113,8 +117,9 @@ test("adds contact fields to existing registration records", { skip: process.env
     const migration = await readFile(new URL("../server/registration-schema.sql", import.meta.url), "utf8");
     await client.query(migration);
     await client.query(migration);
-    const result = await client.query("SELECT full_name, address, contact_number FROM registration_attempts WHERE id = $1", [id]);
-    assert.deepEqual(result.rows[0], { full_name: "Existing Person", address: null, contact_number: null });
+    const result = await client.query("SELECT full_name, address, contact_number, account_role FROM registration_attempts WHERE id = $1", [id]);
+    assert.deepEqual(result.rows[0], { full_name: "Existing Person", address: null, contact_number: null, account_role: null });
+    await assert.rejects(client.query("UPDATE registration_attempts SET account_role = 'admin' WHERE id = $1", [id]), { code: "23514" });
   } finally {
     await client.query("SET search_path TO public");
     await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
@@ -187,8 +192,8 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
     response = await post("/registration", details);
     assert.equal(response.status, 201);
     assert.equal((await response.json()).checkoutUrl, "https://checkout.paymongo.com/cs_test123");
-    const storedDetails = await pool.query("SELECT address, contact_number FROM registration_attempts WHERE username = $1", [details.username]);
-    assert.deepEqual(storedDetails.rows[0], { address: details.address, contact_number: details.contactNumber });
+    const storedDetails = await pool.query("SELECT address, contact_number, account_role FROM registration_attempts WHERE username = $1", [details.username]);
+    assert.deepEqual(storedDetails.rows[0], { address: details.address, contact_number: details.contactNumber, account_role: "talent" });
     const cookie = response.headers.get("set-cookie").split(";")[0];
     response = await post("/registration/checkout", {}, { cookie });
     assert.equal(response.status, 200);

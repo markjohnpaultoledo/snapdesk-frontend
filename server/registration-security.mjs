@@ -49,7 +49,7 @@ export function validPaymongoSignature(raw, header, secret, live) {
 
 export function validateRegistration(body, today = new Date()) {
   if (!body || typeof body !== "object") return null;
-  const { fullName, email, address, contactNumber, username, birthday, gender, password } = body;
+  const { fullName, email, address, contactNumber, username, birthday, gender, password, accountRole } = body;
   if ([fullName, email, address, contactNumber, username, birthday, gender, password].some((value) => typeof value !== "string")) return null;
   const name = fullName.trim();
   const normalizedAddress = address.trim();
@@ -63,7 +63,7 @@ export function validateRegistration(body, today = new Date()) {
       phoneDigits < 7 || phoneDigits > 20 ||
       normalizedEmail.length > 254 || localPart.length > 64 || localPart.startsWith(".") || localPart.endsWith(".") || localPart.includes("..") ||
       !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(normalizedEmail) ||
-      !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalizedUsername) || !["male", "female"].includes(gender) ||
+      !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalizedUsername) || !["male", "female"].includes(gender) || !["client", "talent"].includes(accountRole) ||
       password.length < 12 || password.length > 128 || !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
   const [year, month, day] = birthday.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -72,5 +72,5 @@ export function validateRegistration(body, today = new Date()) {
   const cutoffMonth = today.getUTCMonth();
   const cutoffDay = Math.min(today.getUTCDate(), new Date(Date.UTC(cutoffYear, cutoffMonth + 1, 0)).getUTCDate());
   if (date > new Date(Date.UTC(cutoffYear, cutoffMonth, cutoffDay))) return null;
-  return { fullName: name, email: normalizedEmail, address: normalizedAddress, contactNumber: normalizedContactNumber, username: normalizedUsername, birthday, gender, password };
+  return { fullName: name, email: normalizedEmail, address: normalizedAddress, contactNumber: normalizedContactNumber, username: normalizedUsername, birthday, gender, password, accountRole };
 }

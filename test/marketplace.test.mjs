@@ -27,13 +27,13 @@ test("authenticated marketplace supports staff jobs and private applications", {
     await pool.query(marketplaceSchema);
     await pool.query(marketplaceSchema);
     const users = {};
-    for (const [name, isAdmin] of [["staff", true], ["candidate", false], ["other", false]]) {
+    for (const [name, isAdmin, role] of [["staff", true, null], ["candidate", false, "talent"], ["other", false, "talent"], ["client", false, "client"], ["client2", false, "client"], ["legacy", false, null]]) {
       const id = randomUUID();
       const session = randomToken();
       await pool.query(
-        `INSERT INTO registration_attempts (id, full_name, email, username, birthday, gender, password_hash, status_token_hash, paid_at, contact_number)
-         VALUES ($1, $2, $3, $4, '1990-01-01', 'female', 'unused', $5, now(), $6)`,
-        [id, `${name} person`, `${name}@example.com`, name, digest(randomToken()), "+63 912 345 6789"]
+        `INSERT INTO registration_attempts (id, full_name, email, username, birthday, gender, password_hash, status_token_hash, paid_at, contact_number, account_role)
+         VALUES ($1, $2, $3, $4, '1990-01-01', 'female', 'unused', $5, now(), $6, $7)`,
+        [id, `${name} person`, `${name}@example.com`, name, digest(randomToken()), "+63 912 345 6789", role]
       );
       await pool.query("INSERT INTO accounts (id, verification_nonce, verification_expires_at, is_admin) VALUES ($1, $2, now() + interval '1 day', $3)", [id, randomToken(), isAdmin]);
       await pool.query("INSERT INTO account_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, now() + interval '1 day')", [digest(session), id]);
@@ -58,6 +58,12 @@ test("authenticated marketplace supports staff jobs and private applications", {
     });
 
     assert.equal((await get("/marketplace/jobs")).status, 401);
+    assert.equal((await get("/marketplace/jobs", "legacy")).status, 403);
+    assert.equal((await post("/auth/role", { accountRole: "admin" }, "legacy")).status, 400);
+    assert.equal((await post("/auth/role", { accountRole: "talent" }, "legacy", "https://other.example")).status, 403);
+    assert.equal((await post("/auth/role", { accountRole: "talent" }, "legacy")).status, 200);
+    assert.equal((await post("/auth/role", { accountRole: "client" }, "legacy")).status, 409);
+    assert.equal((await (await get("/auth/session", "legacy")).json()).accountRole, "talent");
     assert.equal((await get("/marketplace/admin/jobs", "candidate")).status, 403);
     const job = {
       title: "TypeScript developer", clientName: "Example client", description: "Help build an accessible interface.",
@@ -65,6 +71,8 @@ test("authenticated marketplace supports staff jobs and private applications", {
       currency: "USD", budgetMin: "20.00", budgetMax: "30.00",
     };
     assert.equal((await post("/marketplace/admin/jobs", job, "candidate")).status, 403);
+    assert.equal((await post("/marketplace/client/jobs", job, "candidate")).status, 403);
+    assert.equal((await get("/marketplace/jobs", "client")).status, 403);
     assert.equal((await post("/marketplace/admin/jobs", job, "staff", "https://other.example")).status, 403);
     assert.equal((await post("/marketplace/admin/jobs", { ...job, budgetMin: "31" }, "staff")).status, 400);
     let response = await post("/marketplace/admin/jobs", job, "staff");
@@ -82,6 +90,8 @@ test("authenticated marketplace supports staff jobs and private applications", {
     assert.equal((await response.json()).items.length, 0);
 
     const profile = { headline: "Developer", bio: "I build interfaces.", skills: ["React"], portfolioUrl: "https://example.com/portfolio" };
+    assert.equal((await post("/marketplace/profile", { ...profile, headline: "Client company", skills: [] }, "client")).status, 200);
+    assert.equal((await (await get("/marketplace/profile", "client")).json()).headline, "Client company");
     assert.equal((await post("/marketplace/profile", { ...profile, portfolioUrl: "javascript:alert(1)" }, "candidate")).status, 400);
     assert.equal((await post("/marketplace/profile", profile, "candidate")).status, 200);
     response = await get("/marketplace/profile", "candidate");
@@ -101,6 +111,25 @@ test("authenticated marketplace supports staff jobs and private applications", {
     assert.equal((await post(`/marketplace/admin/applications/${application.id}/status`, { status: "shortlisted" }, "staff")).status, 200);
     response = await get("/marketplace/applications", "candidate");
     assert.equal((await response.json()).items[0].status, "shortlisted");
+
+    response = await post("/marketplace/client/jobs", { ...job, title: "Client-owned job" }, "client");
+    assert.equal(response.status, 201);
+    const clientJobId = (await response.json()).id;
+    assert.equal((await post(`/marketplace/jobs/${clientJobId}/applications`, { coverLetter: "I can help." }, "client")).status, 403);
+    assert.equal((await post(`/marketplace/jobs/${clientJobId}/applications`, { coverLetter: "I can help." }, "candidate")).status, 201);
+    assert.equal((await get(`/marketplace/client/jobs/${clientJobId}/applications`, "client2")).status, 404);
+    assert.equal((await get(`/marketplace/client/jobs/${jobId}/applications`, "client")).status, 404);
+    response = await get(`/marketplace/client/jobs/${clientJobId}/applications`, "client");
+    const clientApplication = (await response.json()).items[0];
+    assert.equal(clientApplication.email, "candidate@example.com");
+    assert.equal(clientApplication.contact_number, "+63 912 345 6789");
+    assert.equal(Object.hasOwn(clientApplication, "address"), false);
+    assert.equal((await post(`/marketplace/client/applications/${clientApplication.id}/status`, { status: "reviewed" }, "client2")).status, 404);
+    assert.equal((await post(`/marketplace/client/applications/${clientApplication.id}/status`, { status: "reviewed" }, "client")).status, 200);
+    assert.equal((await post(`/marketplace/client/jobs/${clientJobId}/close`, {}, "client2")).status, 404);
+    assert.equal((await post(`/marketplace/client/jobs/${clientJobId}/close`, {}, "client")).status, 200);
+    response = await get("/marketplace/client/jobs", "client2");
+    assert.equal((await response.json()).items.length, 0);
 
     for (let i = 0; i < 21; i++) {
       await pool.query(

@@ -59,7 +59,7 @@ export function createApp(env = process.env) {
   const app = express();
   app.disable("x-powered-by");
   app.use((req, res, next) => {
-    if (/^\/(register|registration|sign-in|verify-email|forgot-password|reset-password|account|jobs|profile|applications|admin)(\/|$)/.test(req.path)) {
+    if (/^\/(register|registration|sign-in|verify-email|forgot-password|reset-password|account|jobs|profile|applications|admin|client)(\/|$)/.test(req.path)) {
       res.set({
         "Cache-Control": "no-store",
         "Referrer-Policy": "no-referrer",

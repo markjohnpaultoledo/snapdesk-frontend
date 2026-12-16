@@ -163,7 +163,7 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     const token = cookieValue(req, "session");
     if (!token) return res.status(401).json({ error: "Not signed in." });
     const result = await pool.query(
-      `SELECT a.id, a.is_admin, r.full_name, r.username FROM account_sessions s
+      `SELECT a.id, a.is_admin, r.full_name, r.username, r.account_role FROM account_sessions s
        JOIN accounts a ON a.id = s.account_id JOIN registration_attempts r ON r.id = a.id
        WHERE s.token_hash = $1 AND s.expires_at > now()
          AND (NOT $2::boolean OR a.email_verified_at IS NOT NULL)`, [digest(token), config.requireEmailVerification]
@@ -184,9 +184,9 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     const passwordHash = await hashPassword(data.password);
     try {
       await pool.query(
-        `INSERT INTO registration_attempts (id, full_name, email, address, contact_number, username, birthday, gender, password_hash, status_token_hash)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-        [id, data.fullName, data.email, data.address, data.contactNumber, data.username, data.birthday, data.gender, passwordHash, digest(token)]
+        `INSERT INTO registration_attempts (id, full_name, email, address, contact_number, username, birthday, gender, password_hash, status_token_hash, account_role)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [id, data.fullName, data.email, data.address, data.contactNumber, data.username, data.birthday, data.gender, passwordHash, digest(token), data.accountRole]
       );
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "Registration could not be started. If you already registered, sign in to continue." });
@@ -297,8 +297,18 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
 
   router.get("/auth/session", requireSession, (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ fullName: req.account.full_name, username: req.account.username, isAdmin: req.account.is_admin });
+    res.json({ fullName: req.account.full_name, username: req.account.username, isAdmin: req.account.is_admin, accountRole: req.account.account_role });
   });
+
+  router.post("/auth/role", allowedOrigin, requireSession, rateLimit("account-role", 10), asyncRoute(async (req, res) => {
+    if (!["client", "talent"].includes(req.body?.accountRole)) return res.status(400).json({ error: "Choose client or talent." });
+    const result = await pool.query(
+      "UPDATE registration_attempts SET account_role = $1 WHERE id = $2 AND account_role IS NULL RETURNING account_role",
+      [req.body.accountRole, req.account.id]
+    );
+    if (!result.rows.length) return res.status(409).json({ error: "Your account type has already been selected." });
+    res.json({ accountRole: result.rows[0].account_role });
+  }));
 
   router.post("/auth/sign-out", allowedOrigin, asyncRoute(async (req, res) => {
     const token = cookieValue(req, "session");

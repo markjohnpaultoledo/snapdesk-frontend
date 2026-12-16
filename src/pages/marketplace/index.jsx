@@ -23,18 +23,20 @@ function useResource(path, revision = 0) {
   return state;
 }
 
-function ProtectedPage({ children, admin = false }) {
+function ProtectedPage({ children, admin = false, role }) {
   const { loading, data, error } = useResource("/auth/session");
   return <Page wide>
     {loading ? <Message>Checking your account…</Message> : error ? <>
       <Message error>{error.message}</Message>
       {error.status === 401 && <p className="mt-4"><Link className={linkStyle} to="/sign-in">Sign in</Link></p>}
-    </> : admin && !data.isAdmin ? <Message error>Staff access is required for this page.</Message> : <>
+    </> : !data.accountRole && !admin ? <Message>Choose your account type on your <Link className={linkStyle} to="/account">account page</Link>.</Message>
+      : admin && !data.isAdmin ? <Message error>Staff access is required for this page.</Message>
+      : role && data.accountRole !== role ? <Message error>This page requires a {role} account.</Message> : <>
       <nav aria-label="Account navigation" className="mb-8 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link className={linkStyle} to="/account">Account</Link>
-        <Link className={linkStyle} to="/jobs">Find jobs</Link>
-        <Link className={linkStyle} to="/profile">Profile</Link>
-        <Link className={linkStyle} to="/applications">Applications</Link>
+        {data.accountRole === "talent" && <><Link className={linkStyle} to="/jobs">Find jobs</Link><Link className={linkStyle} to="/applications">Applications</Link></>}
+        {data.accountRole === "client" && <Link className={linkStyle} to="/client/jobs">Manage your jobs</Link>}
+        {data.accountRole && <Link className={linkStyle} to="/profile">Profile</Link>}
         {data.isAdmin && <Link className={linkStyle} to="/admin/jobs">Manage jobs</Link>}
       </nav>
       {children}
@@ -121,7 +123,7 @@ function JobList() {
 }
 
 export function JobsPage() {
-  return <ProtectedPage><JobList /></ProtectedPage>;
+  return <ProtectedPage role="talent"><JobList /></ProtectedPage>;
 }
 
 function JobDetails() {
@@ -157,7 +159,7 @@ function JobDetails() {
           <form onSubmit={apply} className="mt-4 space-y-4" aria-busy={busy}>
             {applyError && <Message error>{applyError}</Message>}
             <Field label="Cover letter"><textarea name="coverLetter" required maxLength={5000} rows={7} className={inputStyle} /></Field>
-            <p className="text-sm text-slate-600">SnapDesk staff can review your application, profile, email and contact number.</p>
+            <p className="text-sm text-slate-600">The client who posted this job and SnapDesk staff can review your application, profile, email and contact number.</p>
             <Button type="submit" loading={busy}>Submit application</Button>
           </form>}
       </section>
@@ -166,7 +168,7 @@ function JobDetails() {
 }
 
 export function JobPage() {
-  return <ProtectedPage><JobDetails /></ProtectedPage>;
+  return <ProtectedPage role="talent"><JobDetails /></ProtectedPage>;
 }
 
 function ProfileEditor({ profile }) {
@@ -192,11 +194,11 @@ function ProfileEditor({ profile }) {
     {error && <Message error>{error}</Message>}
     {saved && <Message>Profile saved.</Message>}
     <p className="text-sm text-slate-600">{profile.full_name} · {profile.email}{profile.contact_number ? ` · ${profile.contact_number}` : ""}</p>
-    <p className="text-sm text-slate-600">SnapDesk staff can see your profile and contact details when you apply.</p>
-    <Field label="Professional headline"><input name="headline" maxLength={120} defaultValue={profile.headline} className={inputStyle} placeholder="e.g. Virtual assistant and customer support specialist" /></Field>
-    <Field label="About you"><textarea name="bio" maxLength={5000} rows={6} defaultValue={profile.bio} className={inputStyle} /></Field>
-    <Field label="Skills (up to 10, separated by commas)"><input name="skills" defaultValue={profile.skills.join(", ")} className={inputStyle} /></Field>
-    <Field label="Portfolio URL (HTTPS)"><input name="portfolioUrl" type="url" maxLength={2048} defaultValue={profile.portfolio_url} className={inputStyle} placeholder="https://" /></Field>
+    <p className="text-sm text-slate-600">{profile.account_role === "talent" ? "The job's client and SnapDesk staff can see your profile and contact details when you apply." : "Your profile is not displayed on job listings."}</p>
+    <Field label={profile.account_role === "client" ? "Company or organization" : "Professional headline"}><input name="headline" maxLength={120} defaultValue={profile.headline} className={inputStyle} placeholder={profile.account_role === "client" ? "Your company" : "e.g. Virtual assistant and customer support specialist"} /></Field>
+    <Field label={profile.account_role === "client" ? "About your business" : "About you"}><textarea name="bio" maxLength={5000} rows={6} defaultValue={profile.bio} className={inputStyle} /></Field>
+    {profile.account_role === "talent" ? <Field label="Skills (up to 10, separated by commas)"><input name="skills" defaultValue={profile.skills.join(", ")} className={inputStyle} /></Field> : <input name="skills" type="hidden" value="" />}
+    <Field label={profile.account_role === "client" ? "Website URL (HTTPS)" : "Portfolio URL (HTTPS)"}><input name="portfolioUrl" type="url" maxLength={2048} defaultValue={profile.portfolio_url} className={inputStyle} placeholder="https://" /></Field>
     <Button type="submit" loading={busy}>Save profile</Button>
   </form>;
 }
@@ -231,10 +233,10 @@ function Applications() {
 }
 
 export function ApplicationsPage() {
-  return <ProtectedPage><Applications /></ProtectedPage>;
+  return <ProtectedPage role="talent"><Applications /></ProtectedPage>;
 }
 
-function JobCreationForm({ onCreated }) {
+function JobCreationForm({ onCreated, basePath }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
@@ -246,7 +248,7 @@ function JobCreationForm({ onCreated }) {
     setError("");
     setSuccess(false);
     try {
-      await request("/marketplace/admin/jobs", { ...values, skills: skillArray(values.skills) });
+      await request(`/marketplace/${basePath}/jobs`, { ...values, skills: skillArray(values.skills) });
       form.reset();
       setSuccess(true);
       onCreated();
@@ -271,17 +273,17 @@ function JobCreationForm({ onCreated }) {
   </form>;
 }
 
-function AdminJobs() {
+function ManageJobs({ basePath }) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [actionError, setActionError] = useState("");
   const [closing, setClosing] = useState("");
-  const { loading, data, error } = useResource(`/marketplace/admin/jobs?page=${page}`, revision);
+  const { loading, data, error } = useResource(`/marketplace/${basePath}/jobs?page=${page}`, revision);
   async function close(id) {
     if (!window.confirm("Close this job? New applications will no longer be accepted.")) return;
     setClosing(id);
     setActionError("");
-    try { await request(`/marketplace/admin/jobs/${id}/close`, {}); setRevision((value) => value + 1); }
+    try { await request(`/marketplace/${basePath}/jobs/${id}/close`, {}); setRevision((value) => value + 1); }
     catch (err) { setActionError(err.message); }
     finally { setClosing(""); }
   }
@@ -289,7 +291,7 @@ function AdminJobs() {
   return <><h1 className="text-2xl font-bold text-slate-900">Manage jobs</h1>
     <details className="mt-5 rounded-xl border border-slate-200 p-5">
       <summary className="cursor-pointer font-semibold">Publish a job</summary>
-      <JobCreationForm onCreated={created} />
+      <JobCreationForm onCreated={created} basePath={basePath} />
     </details>
     <h2 className="mt-8 text-lg font-semibold">Job posts</h2>
     {actionError && <div className="mt-3"><Message error>{actionError}</Message></div>}
@@ -300,7 +302,7 @@ function AdminJobs() {
             <h3 className="font-semibold">{job.title}</h3>
             <p className="mt-1 text-sm text-slate-600">{job.client_name} · {job.status} · {job.application_count} applications</p>
             <div className="mt-4 flex flex-wrap items-center gap-4">
-              <Link className={`${linkStyle} text-sm`} to={`/admin/jobs/${job.id}/applications`}>Review applications</Link>
+              <Link className={`${linkStyle} text-sm`} to={`/${basePath}/jobs/${job.id}/applications`}>Review applications</Link>
               {job.status === "open" && <Button variant="outline" size="sm" disabled={!!closing} onClick={() => close(job.id)}>{closing === job.id ? "Closing…" : "Close job"}</Button>}
             </div>
           </article>)}</div>}
@@ -311,10 +313,14 @@ function AdminJobs() {
 }
 
 export function AdminJobsPage() {
-  return <ProtectedPage admin><AdminJobs /></ProtectedPage>;
+  return <ProtectedPage admin><ManageJobs basePath="admin" /></ProtectedPage>;
 }
 
-function ReviewCard({ application }) {
+export function ClientJobsPage() {
+  return <ProtectedPage role="client"><ManageJobs basePath="client" /></ProtectedPage>;
+}
+
+function ReviewCard({ application, basePath }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -324,7 +330,7 @@ function ReviewCard({ application }) {
     setBusy(true);
     setError("");
     setSaved(false);
-    try { await request(`/marketplace/admin/applications/${application.id}/status`, { status }); setSaved(true); }
+    try { await request(`/marketplace/${basePath}/applications/${application.id}/status`, { status }); setSaved(true); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -346,16 +352,16 @@ function ReviewCard({ application }) {
   </article>;
 }
 
-function AdminApplications() {
+function ReviewApplications({ basePath }) {
   const { id } = useParams();
   const [page, setPage] = useState(1);
-  const { loading, data, error } = useResource(`/marketplace/admin/jobs/${encodeURIComponent(id)}/applications?page=${page}`);
-  return <><Link to="/admin/jobs" className={`${linkStyle} text-sm`}>Back to job management</Link>
+  const { loading, data, error } = useResource(`/marketplace/${basePath}/jobs/${encodeURIComponent(id)}/applications?page=${page}`);
+  return <><Link to={`/${basePath}/jobs`} className={`${linkStyle} text-sm`}>Back to job management</Link>
     <h1 className="mt-5 text-2xl font-bold text-slate-900">Applications{data ? `: ${data.jobTitle}` : ""}</h1>
     <div className="mt-5" aria-live="polite">
       {loading ? <Message>Loading applications…</Message> : error ? <Message error>{error.message}</Message> : <>
         {!data.items.length ? <Message>No applications yet.</Message> :
-          <div className="grid gap-4">{data.items.map((application) => <ReviewCard key={application.id} application={application} />)}</div>}
+          <div className="grid gap-4">{data.items.map((application) => <ReviewCard key={application.id} application={application} basePath={basePath} />)}</div>}
         <Pagination page={page} hasMore={data.hasMore} setPage={setPage} />
       </>}
     </div>
@@ -363,5 +369,9 @@ function AdminApplications() {
 }
 
 export function AdminApplicationsPage() {
-  return <ProtectedPage admin><AdminApplications /></ProtectedPage>;
+  return <ProtectedPage admin><ReviewApplications basePath="admin" /></ProtectedPage>;
+}
+
+export function ClientApplicationsPage() {
+  return <ProtectedPage role="client"><ReviewApplications basePath="client" /></ProtectedPage>;
 }

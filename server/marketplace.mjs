@@ -46,8 +46,16 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     if (!req.account.is_admin) return res.status(403).json({ error: "Staff access required." });
     next();
   };
+  const requireRole = (role) => (req, res, next) => {
+    if (req.account.account_role !== role) return res.status(403).json({ error: `${role === "client" ? "Client" : "Talent"} account required.` });
+    next();
+  };
+  const requireProfileRole = (req, res, next) => {
+    if (!req.account.account_role) return res.status(403).json({ error: "Choose an account type first." });
+    next();
+  };
 
-  router.get("/jobs", asyncRoute(async (req, res) => {
+  router.get("/jobs", requireRole("talent"), asyncRoute(async (req, res) => {
     const page = pageNumber(req.query.page);
     const search = req.query.search === undefined ? "" : text(req.query.search, 100, false);
     const type = req.query.type === undefined ? "" : req.query.type;
@@ -77,7 +85,7 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.json(pageResult(result.rows));
   }));
 
-  router.get("/jobs/:id", asyncRoute(async (req, res) => {
+  router.get("/jobs/:id", requireRole("talent"), asyncRoute(async (req, res) => {
     if (!uuid.test(req.params.id)) return res.status(404).json({ error: "Job not found." });
     const result = await pool.query(
       `SELECT j.id, j.title, j.client_name, j.description, j.skills, j.location, j.job_type, j.currency,
@@ -89,9 +97,9 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.json(result.rows[0]);
   }));
 
-  router.get("/profile", asyncRoute(async (req, res) => {
+  router.get("/profile", requireProfileRole, asyncRoute(async (req, res) => {
     const result = await pool.query(
-      `SELECT r.full_name, r.username, r.email, r.contact_number,
+      `SELECT r.full_name, r.username, r.email, r.contact_number, r.account_role,
               COALESCE(p.headline, '') AS headline, COALESCE(p.bio, '') AS bio,
               COALESCE(p.skills, '{}') AS skills, COALESCE(p.portfolio_url, '') AS portfolio_url
        FROM registration_attempts r LEFT JOIN freelancer_profiles p ON p.account_id = r.id WHERE r.id = $1`,
@@ -100,7 +108,7 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.json(result.rows[0]);
   }));
 
-  router.post("/profile", allowedOrigin, rateLimit("marketplace-profile", 60), asyncRoute(async (req, res) => {
+  router.post("/profile", allowedOrigin, requireProfileRole, rateLimit("marketplace-profile", 60), asyncRoute(async (req, res) => {
     const headline = text(req.body?.headline, 120, false);
     const bio = text(req.body?.bio, 5000, false);
     const skills = skillsList(req.body?.skills);
@@ -127,7 +135,7 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.json({ saved: true });
   }));
 
-  router.post("/jobs/:id/applications", allowedOrigin, rateLimit("marketplace-apply", 30), asyncRoute(async (req, res) => {
+  router.post("/jobs/:id/applications", allowedOrigin, requireRole("talent"), rateLimit("marketplace-apply", 30), asyncRoute(async (req, res) => {
     const coverLetter = text(req.body?.coverLetter, 5000);
     if (!uuid.test(req.params.id) || !coverLetter) return res.status(400).json({ error: "Enter a cover letter for a valid job." });
     const client = await pool.connect();
@@ -157,7 +165,7 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     }
   }));
 
-  router.get("/applications", asyncRoute(async (req, res) => {
+  router.get("/applications", requireRole("talent"), asyncRoute(async (req, res) => {
     const page = pageNumber(req.query.page);
     if (!page) return res.status(400).json({ error: "Invalid page." });
     const result = await pool.query(
@@ -171,20 +179,22 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
   }));
 
   router.use("/admin", requireAdmin);
+  router.use("/client", requireRole("client"));
 
-  router.get("/admin/jobs", asyncRoute(async (req, res) => {
+  router.get(["/admin/jobs", "/client/jobs"], asyncRoute(async (req, res) => {
     const page = pageNumber(req.query.page);
     if (!page) return res.status(400).json({ error: "Invalid page." });
     const result = await pool.query(
       `SELECT j.id, j.title, j.client_name, j.status, j.created_at,
               (SELECT count(*)::int FROM job_applications a WHERE a.job_id = j.id) AS application_count
-       FROM job_posts j ORDER BY j.created_at DESC, j.id DESC LIMIT $1 OFFSET $2`,
-      [pageSize + 1, (page - 1) * pageSize]
+       FROM job_posts j WHERE ($1::uuid IS NULL OR j.created_by = $1)
+       ORDER BY j.created_at DESC, j.id DESC LIMIT $2 OFFSET $3`,
+      [req.path.startsWith("/client/") ? req.account.id : null, pageSize + 1, (page - 1) * pageSize]
     );
     res.json(pageResult(result.rows));
   }));
 
-  router.post("/admin/jobs", allowedOrigin, rateLimit("marketplace-create-job", 30), asyncRoute(async (req, res) => {
+  router.post(["/admin/jobs", "/client/jobs"], allowedOrigin, rateLimit("marketplace-create-job", 30), asyncRoute(async (req, res) => {
     const title = text(req.body?.title, 160);
     const clientName = text(req.body?.clientName, 160);
     const description = text(req.body?.description, 10000);
@@ -206,18 +216,18 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.status(201).json({ id });
   }));
 
-  router.post("/admin/jobs/:id/close", allowedOrigin, rateLimit("marketplace-close-job", 60), asyncRoute(async (req, res) => {
+  router.post(["/admin/jobs/:id/close", "/client/jobs/:id/close"], allowedOrigin, rateLimit("marketplace-close-job", 60), asyncRoute(async (req, res) => {
     if (!uuid.test(req.params.id)) return res.status(404).json({ error: "Job not found." });
-    const result = await pool.query("UPDATE job_posts SET status = 'closed' WHERE id = $1 RETURNING id", [req.params.id]);
+    const result = await pool.query("UPDATE job_posts SET status = 'closed' WHERE id = $1 AND ($2::uuid IS NULL OR created_by = $2) RETURNING id", [req.params.id, req.path.startsWith("/client/") ? req.account.id : null]);
     if (!result.rows.length) return res.status(404).json({ error: "Job not found." });
     res.json({ closed: true });
   }));
 
-  router.get("/admin/jobs/:id/applications", asyncRoute(async (req, res) => {
+  router.get(["/admin/jobs/:id/applications", "/client/jobs/:id/applications"], asyncRoute(async (req, res) => {
     const page = pageNumber(req.query.page);
     if (!uuid.test(req.params.id)) return res.status(404).json({ error: "Job not found." });
     if (!page) return res.status(400).json({ error: "Invalid page." });
-    const job = await pool.query("SELECT title FROM job_posts WHERE id = $1", [req.params.id]);
+    const job = await pool.query("SELECT title FROM job_posts WHERE id = $1 AND ($2::uuid IS NULL OR created_by = $2)", [req.params.id, req.path.startsWith("/client/") ? req.account.id : null]);
     if (!job.rows.length) return res.status(404).json({ error: "Job not found." });
     const result = await pool.query(
       `SELECT a.id, a.cover_letter, a.status, a.created_at, r.full_name, r.email, r.contact_number,
@@ -231,12 +241,13 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     res.json({ jobTitle: job.rows[0].title, ...pageResult(result.rows) });
   }));
 
-  router.post("/admin/applications/:id/status", allowedOrigin, rateLimit("marketplace-review", 120), asyncRoute(async (req, res) => {
+  router.post(["/admin/applications/:id/status", "/client/applications/:id/status"], allowedOrigin, rateLimit("marketplace-review", 120), asyncRoute(async (req, res) => {
     if (!uuid.test(req.params.id)) return res.status(404).json({ error: "Application not found." });
     if (!applicationStatuses.includes(req.body?.status)) return res.status(400).json({ error: "Invalid application status." });
     const result = await pool.query(
-      "UPDATE job_applications SET status = $1, updated_at = now() WHERE id = $2 RETURNING id",
-      [req.body.status, req.params.id]
+      `UPDATE job_applications a SET status = $1, updated_at = now()
+       FROM job_posts j WHERE a.id = $2 AND j.id = a.job_id AND ($3::uuid IS NULL OR j.created_by = $3) RETURNING a.id`,
+      [req.body.status, req.params.id, req.path.startsWith("/client/") ? req.account.id : null]
     );
     if (!result.rows.length) return res.status(404).json({ error: "Application not found." });
     res.json({ updated: true });

@@ -15,6 +15,9 @@ hosted checkout.
 - The server stores a registration attempt with a scrypt password hash, then
   creates a PHP 100 checkout (10,000 centavos). A retry returns the same
   checkout, rather than creating another payable session.
+- Clients and talent both pay the registration fee and choose one account type.
+  Existing accounts and pending registrations without a type choose one on the
+  account page after signing in. The choice cannot be changed through the UI.
 - Registration requires an address and contact number. These are stored on the
   registration attempt; existing attempts created before these fields were
   added retain null values.
@@ -33,11 +36,12 @@ hosted checkout.
 - Paid accounts stay signed in for up to seven days unless the session is
   revoked. The navigation shows Account instead of Register and Sign in while
   a valid session exists.
-- Signed-in accounts can browse open jobs, edit a professional profile, submit
-  one application per job, and track its status. Staff can publish or close
-  jobs and review applicants. A submitted application gives staff access to the
-  applicant's profile, email, and contact number; these details are not public
-  job-listing data. Messaging, contracts, and project payouts are not included.
+- Talent can browse open jobs, maintain a profile, submit one application per
+  job, and track its status. Clients can maintain a profile, publish and close
+  their own jobs, and review their applicants. Staff can manage all jobs.
+  An application shares the talent's profile, email, and contact number with
+  that job's client and staff, not other clients or the public. Messaging,
+  contracts, and project payouts are not included.
 
 Example:
 
@@ -58,7 +62,7 @@ provenance or SBOM attestations for compatibility with the Lambda function's
 1. Apply `server/registration-schema.sql` and `server/marketplace-schema.sql`
    in that order using a migration role against the intended PostgreSQL
    database **before deploying** this version. The latter adds the staff role,
-   profiles, jobs, and applications; sign-in sessions require the new column.
+   profiles, jobs, and applications; sign-in sessions require the new columns.
    The scripts can be reapplied without changing existing registration records.
    The application database user needs access to the schema and tables. For a
    schema named `snapdesk`, set `DATABASE_URL` securely to the PostgreSQL URL

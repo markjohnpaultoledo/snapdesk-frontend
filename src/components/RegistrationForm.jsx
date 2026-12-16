@@ -41,6 +41,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
       birthday: data.get("birthday"),
       gender: data.get("gender"),
       password: data.get("password"),
+      accountRole: data.get("accountRole"),
     });
   };
 
@@ -60,6 +61,18 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
       )}
 
       <fieldset disabled={submitting} className="space-y-5">
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-slate-900">I want to</legend>
+          <p className="text-sm text-slate-600">Choose one account type. You cannot change it yourself later.</p>
+          <label className="flex items-start gap-3 text-sm text-slate-700">
+            <input type="radio" name="accountRole" value="client" required className="mt-1" />
+            <span><strong>Hire talent</strong> as a client and post jobs.</span>
+          </label>
+          <label className="flex items-start gap-3 text-sm text-slate-700">
+            <input type="radio" name="accountRole" value="talent" required className="mt-1" />
+            <span><strong>Find work</strong> as talent and apply for jobs.</span>
+          </label>
+        </fieldset>
         <div>
           <label htmlFor={`${id}-full-name`} className="text-sm font-medium text-slate-900">
             Full name
@@ -143,7 +156,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
           <span>₱100.00</span>
         </div>
         <p className="mt-2 text-sm text-slate-600">
-          Join SnapDesk to explore job listings and client requirements.
+          Both clients and talent pay the same one-time registration fee.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Once payment is confirmed, we&apos;ll create your account.

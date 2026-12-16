@@ -56,7 +56,7 @@ export default function RegistrationPrompt({ isSignedIn }) {
       <div className="p-6 sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-primary">
-            For freelancers
+            For clients and talent
           </span>
           <button
             ref={closeRef}
@@ -69,15 +69,15 @@ export default function RegistrationPrompt({ isSignedIn }) {
           </button>
         </div>
         <h2 id="registration-prompt-title" className="mt-4 text-2xl font-bold text-slate-900 sm:text-3xl">
-          Find your next opportunity
+          Find work or hire talent
         </h2>
         <p id="registration-prompt-description" className="mt-3 text-sm leading-6 text-slate-600">
-          Create a SnapDesk account to explore opportunities and show clients what you can do.
+          Create a SnapDesk account to connect with opportunities or find talent for your next project.
         </p>
         <ul className="mt-5 space-y-3 text-sm text-slate-700">
-          <li className="flex items-start gap-3"><Icon name="Search" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Browse job listings and client requirements</span></li>
-          <li className="flex items-start gap-3"><Icon name="User" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Build a profile with your skills and portfolio</span></li>
-          <li className="flex items-start gap-3"><Icon name="Briefcase" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Apply for jobs and track your applications</span></li>
+          <li className="flex items-start gap-3"><Icon name="Search" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Talent can find jobs and apply</span></li>
+          <li className="flex items-start gap-3"><Icon name="User" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Create a client or talent profile</span></li>
+          <li className="flex items-start gap-3"><Icon name="Briefcase" size={18} className="mt-0.5 shrink-0 text-primary" /><span>Clients can post jobs and review applicants</span></li>
         </ul>
         <p className="mt-5 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
           Registration fee: <strong>₱100</strong>. Your account is created after payment is confirmed.
