@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import RegistrationForm from "../../components/RegistrationForm";
 import Button from "../../components/ui/Button";
 import Header from "../../components/ui/Header";
 import Footer from "../../components/ui/Footer";
+
+const RegistrationForm = lazy(() => import("../../components/RegistrationForm"));
 
 export async function request(path, body) {
   const response = await fetch(`/api${path}`, body === undefined ? {} : {
@@ -79,7 +80,9 @@ export function RegistrationPage() {
 
   return <Page>
     {enabled === null ? <Message>Checking registration availability…</Message> : enabled ? <>
-      <RegistrationForm onSubmit={submit} submitting={submitting} error={error} verificationRequired={verificationRequired} />
+      <Suspense fallback={<Message>Loading registration form…</Message>}>
+        <RegistrationForm onSubmit={submit} submitting={submitting} error={error} verificationRequired={verificationRequired} />
+      </Suspense>
       <p className="mt-6 text-sm text-slate-600">Already started? <Link to="/sign-in" className={linkStyle}>Sign in to continue</Link>.</p>
     </> : <>
       <h1 className="mb-3 text-2xl font-bold text-slate-900">Registration unavailable</h1>

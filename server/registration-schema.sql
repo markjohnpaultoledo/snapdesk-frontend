@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS registration_attempts (
 ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS address varchar(500);
 ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS contact_number varchar(40);
 ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS account_role varchar(10) CHECK (account_role IN ('client', 'talent'));
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS city varchar(160);
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS country varchar(160);
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS postal_code varchar(32);
+ALTER TABLE registration_attempts ADD COLUMN IF NOT EXISTS phone_country varchar(2);
 
 CREATE TABLE IF NOT EXISTS accounts (
   id uuid PRIMARY KEY REFERENCES registration_attempts(id),

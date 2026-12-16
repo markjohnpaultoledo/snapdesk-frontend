@@ -11,16 +11,18 @@ hosted checkout.
   on each visit when registration is enabled. It states the registration fee.
 - `/register` renders `RegistrationForm`. Its props are `onSubmit(details)`,
   `submitting`, `error`, and `verificationRequired`; its caller owns requests,
-  navigation, and errors.
+  navigation, and errors. Visitors choose a client or talent account before
+  filling in the form and can change that choice before submitting.
 - The server stores a registration attempt with a scrypt password hash, then
   creates a PHP 100 checkout (10,000 centavos). A retry returns the same
   checkout, rather than creating another payable session.
 - Clients and talent both pay the registration fee and choose one account type.
   Existing accounts and pending registrations without a type choose one on the
   account page after signing in. The choice cannot be changed through the UI.
-- Registration requires an address and contact number. These are stored on the
-  registration attempt; existing attempts created before these fields were
-  added retain null values.
+- Registration collects street address, city, country, optional ZIP/postal
+  code, and a phone country and national number. New contact numbers are stored
+  in international E.164 format. Existing combined addresses and contact numbers
+  remain unchanged; their new structured fields remain null.
 - The PayMongo return page is informational; only a verified
   `checkout_session.payment.paid` webhook with a matching session, mode,
   amount, and currency creates the account.
@@ -83,6 +85,17 @@ provenance or SBOM attestations for compatibility with the Lambda function's
    path is used.
    Grant the application role the necessary access to the new marketplace
    tables if the migration role owns them. Do not grant public access.
+
+   For an existing installation using the `snapdesk` schema, these additional
+   columns can also be added in its SQL editor before deploying:
+
+   ```sql
+   ALTER TABLE snapdesk.registration_attempts
+     ADD COLUMN IF NOT EXISTS city varchar(160),
+     ADD COLUMN IF NOT EXISTS country varchar(160),
+     ADD COLUMN IF NOT EXISTS postal_code varchar(32),
+     ADD COLUMN IF NOT EXISTS phone_country varchar(2);
+   ```
 
    Staff access is never assigned during registration. After an existing paid
    account has been authenticated and its owner confirmed, a database

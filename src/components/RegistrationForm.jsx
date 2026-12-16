@@ -1,6 +1,17 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import { getCountries, getCountryCallingCode } from "libphonenumber-js";
+import { normalizeContactNumber } from "../../shared/phone.mjs";
+import "country-flag-icons/3x2/flags.css";
+import Icon from "./AppIcon";
 import Button from "./ui/Button";
+
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+const phoneCountries = getCountries().map((code) => ({
+  code,
+  name: regionNames.of(code),
+  callingCode: getCountryCallingCode(code),
+})).sort((a, b) => a.name.localeCompare(b.name));
 
 function latestEligibleBirthday() {
   const today = new Date();
@@ -18,17 +29,33 @@ const fieldClassName =
  */
 export default function RegistrationForm({ onSubmit, submitting = false, error, verificationRequired = false }) {
   const id = React.useId();
+  const [step, setStep] = React.useState("role");
+  const [accountRole, setAccountRole] = React.useState("");
+  const [phoneCountry, setPhoneCountry] = React.useState("");
+  const roleHeadingRef = React.useRef(null);
+  const formHeadingRef = React.useRef(null);
+
+  React.useEffect(() => {
+    if (step === "details") formHeadingRef.current?.focus();
+    else if (accountRole) roleHeadingRef.current?.focus();
+  }, [step, accountRole]);
+
+  const selectRole = (role) => {
+    setAccountRole(role);
+    setStep("details");
+  };
+
   const handleSubmit = (event) => {
     event.preventDefault();
     const form = event.currentTarget;
-    const address = form.elements.namedItem("address");
     const contactNumber = form.elements.namedItem("contactNumber");
-    const phone = contactNumber.value.trim();
-    const digitCount = phone.replace(/\D/g, "").length;
-    address.setCustomValidity(address.value.trim() ? "" : "Enter your address.");
-    contactNumber.setCustomValidity(phone && (!/^[+0-9().\s-]+$/.test(phone) || digitCount < 7 || digitCount > 20)
-      ? "Enter a contact number with 7 to 20 digits."
-      : "");
+    const phoneCountry = form.elements.namedItem("phoneCountry");
+    for (const name of ["address", "city", "country"]) {
+      const field = form.elements.namedItem(name);
+      field.setCustomValidity(field.value.trim() ? "" : "Please fill out this field.");
+    }
+    contactNumber.setCustomValidity(normalizeContactNumber(phoneCountry.value, contactNumber.value.trim())
+      ? "" : "Enter a possible phone number for the selected country and calling code.");
     if (!form.reportValidity()) return;
 
     const data = new FormData(form);
@@ -36,22 +63,65 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
       fullName: data.get("fullName").trim(),
       email: data.get("email").trim(),
       address: data.get("address").trim(),
+      city: data.get("city").trim(),
+      country: data.get("country").trim(),
+      postalCode: data.get("postalCode").trim(),
+      phoneCountry: data.get("phoneCountry"),
       contactNumber: data.get("contactNumber").trim(),
       username: data.get("username").trim(),
       birthday: data.get("birthday"),
       gender: data.get("gender"),
       password: data.get("password"),
-      accountRole: data.get("accountRole"),
+      accountRole,
     });
   };
 
   return (
-    <form onSubmit={handleSubmit} aria-busy={submitting} className="space-y-6">
+    <>
+    <section hidden={step !== "role"} aria-labelledby={`${id}-role-heading`}>
+      <div className="text-center">
+        <h1 ref={roleHeadingRef} id={`${id}-role-heading`} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none sm:text-3xl">Join SnapDesk</h1>
+        <p className="mt-3 text-sm text-slate-600 sm:text-base">How would you like to use SnapDesk?</p>
+      </div>
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        {[
+          { role: "client", label: "Client", title: "Hire talent", description: "Post jobs and review applicants", icon: "Briefcase" },
+          { role: "talent", label: "Talent", title: "Find work", description: "Explore jobs and submit applications", icon: "Laptop" },
+        ].map((option) => (
+          <button
+            key={option.role}
+            type="button"
+            disabled={submitting}
+            onClick={() => selectRole(option.role)}
+            className={`group rounded-2xl border p-4 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${accountRole === option.role ? "border-primary bg-primary/5" : "border-slate-200 bg-slate-50 hover:border-primary"}`}
+          >
+            <span className="flex aspect-[4/3] items-center justify-center rounded-xl bg-gradient-to-br from-primary/10 to-accent/20 text-primary">
+              <Icon name={option.icon} size={48} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <span className="mt-4 block text-xs font-semibold uppercase tracking-wide text-primary">{option.label}</span>
+            <span className="mt-1 flex items-center justify-between gap-2 text-lg font-semibold text-slate-900">
+              {option.title}
+              <Icon name="ArrowRight" size={20} aria-hidden="true" className="shrink-0 text-primary" />
+            </span>
+            <span className="mt-1 block text-sm text-slate-600">{option.description}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-6 text-center text-sm text-slate-600">
+        One-time registration fee: <strong>₱100</strong>. Your account is created after payment is confirmed.
+      </p>
+    </section>
+
+    <form hidden={step !== "details"} onSubmit={handleSubmit} aria-busy={submitting} className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Create your account</h1>
+        <button type="button" disabled={submitting} onClick={() => setStep("role")} className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">
+          <Icon name="ArrowLeft" size={16} aria-hidden="true" /> Change account type
+        </button>
+        <h1 ref={formHeadingRef} tabIndex={-1} className="text-2xl font-bold text-slate-900 focus:outline-none sm:text-3xl">Create your {accountRole === "client" ? "client" : "talent"} account</h1>
         <p className="mt-2 text-sm text-slate-600">
-          All fields are required. You must be at least 18 years old to register.
+          All fields except ZIP/postal code are required. You must be at least 18 years old to register.
         </p>
+        <p className="mt-2 text-sm text-slate-600">Your account type cannot be changed after registration.</p>
       </div>
 
       {error && (
@@ -61,18 +131,6 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
       )}
 
       <fieldset disabled={submitting} className="space-y-5">
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-slate-900">I want to</legend>
-          <p className="text-sm text-slate-600">Choose one account type. You cannot change it yourself later.</p>
-          <label className="flex items-start gap-3 text-sm text-slate-700">
-            <input type="radio" name="accountRole" value="client" required className="mt-1" />
-            <span><strong>Hire talent</strong> as a client and post jobs.</span>
-          </label>
-          <label className="flex items-start gap-3 text-sm text-slate-700">
-            <input type="radio" name="accountRole" value="talent" required className="mt-1" />
-            <span><strong>Find work</strong> as talent and apply for jobs.</span>
-          </label>
-        </fieldset>
         <div>
           <label htmlFor={`${id}-full-name`} className="text-sm font-medium text-slate-900">
             Full name
@@ -94,19 +152,46 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
           <label htmlFor={`${id}-address`} className="text-sm font-medium text-slate-900">
             Address
           </label>
-          <textarea id={`${id}-address`} name="address" autoComplete="street-address" required maxLength={500} rows={3} aria-describedby={`${id}-address-hint`} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
-          <p id={`${id}-address-hint`} className="mt-1 text-sm text-slate-600">
-            Include your city, postal code and country.
-          </p>
+          <input id={`${id}-address`} name="address" autoComplete="address-line1" required maxLength={500} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`${id}-city`} className="text-sm font-medium text-slate-900">City</label>
+            <input id={`${id}-city`} name="city" autoComplete="address-level2" required maxLength={160} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-country`} className="text-sm font-medium text-slate-900">Country</label>
+            <input id={`${id}-country`} name="country" autoComplete="country-name" required maxLength={160} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+          </div>
+          <div>
+            <label htmlFor={`${id}-postal-code`} className="text-sm font-medium text-slate-900">ZIP / postal code (optional)</label>
+            <input id={`${id}-postal-code`} name="postalCode" autoComplete="postal-code" maxLength={32} className={fieldClassName} />
+          </div>
         </div>
 
         <div>
-          <label htmlFor={`${id}-contact-number`} className="text-sm font-medium text-slate-900">
-            Contact number
-          </label>
-          <input id={`${id}-contact-number`} name="contactNumber" type="tel" autoComplete="tel" required maxLength={40} aria-describedby={`${id}-contact-number-hint`} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${id}-phone-country`} className="text-sm font-medium text-slate-900">Phone country and calling code</label>
+              <div className="relative">
+                {phoneCountry && <span aria-hidden="true" className={`flag:${phoneCountry} pointer-events-none absolute left-3 top-1/2 -translate-y-1/2`} />}
+                <select id={`${id}-phone-country`} name="phoneCountry" required value={phoneCountry} className={`${fieldClassName} ${phoneCountry ? "pl-11" : ""}`} onChange={(event) => {
+                  setPhoneCountry(event.currentTarget.value);
+                  event.currentTarget.form.elements.namedItem("contactNumber").setCustomValidity("");
+                }}>
+                  <option value="" disabled>Select a country</option>
+                  {phoneCountries.map(({ code, name, callingCode }) => <option key={code} value={code}>{name} (+{callingCode})</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label htmlFor={`${id}-contact-number`} className="text-sm font-medium text-slate-900">Contact number</label>
+              <input id={`${id}-contact-number`} name="contactNumber" type="tel" autoComplete="tel-national" required maxLength={40} aria-describedby={`${id}-contact-number-hint`} onInput={(event) => event.currentTarget.setCustomValidity("")} className={fieldClassName} />
+            </div>
+          </div>
           <p id={`${id}-contact-number-hint`} className="mt-1 text-sm text-slate-600">
-            Enter 7 to 20 digits; include the country code if applicable.
+            Enter your national number or an international number matching the selected calling code.
           </p>
         </div>
 
@@ -156,7 +241,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
           <span>₱100.00</span>
         </div>
         <p className="mt-2 text-sm text-slate-600">
-          Both clients and talent pay the same one-time registration fee.
+          A one-time fee to join the SnapDesk marketplace.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Once payment is confirmed, we&apos;ll create your account.
@@ -173,5 +258,6 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
         {submitting ? "Preparing checkout..." : "Continue to payment"}
       </Button>
     </form>
+    </>
   );
 }

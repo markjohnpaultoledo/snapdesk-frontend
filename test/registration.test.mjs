@@ -14,8 +14,12 @@ import { digest, hashPassword, randomToken, validateRegistration, validPaymongoS
 const details = {
   fullName: "Example Person",
   email: "person@example.com",
-  address: "123 Example Street, Manila, 1000, Philippines",
-  contactNumber: "+63 912 345 6789",
+  address: "123 Example Street",
+  city: "Manila",
+  country: "Philippines",
+  postalCode: "1000",
+  phoneCountry: "PH",
+  contactNumber: "0912 345 6789",
   username: "example.user",
   birthday: "1990-01-01",
   gender: "female",
@@ -90,35 +94,44 @@ test("validates the age boundary, dates, and required fields", () => {
   assert.equal(validateRegistration({ ...details, email: "attacker@example.com,other@example.com" }, now), null);
 });
 
-test("requires a nonblank address and a usable contact number", () => {
-  const normalized = validateRegistration({ ...details, address: "  123 Example Street  ", contactNumber: " +63 912 345 6789 " });
+test("validates structured addresses and international contact numbers", () => {
+  const normalized = validateRegistration({ ...details, address: "  123 Example Street  ", city: " Manila ", postalCode: " 1000 " });
   assert.equal(normalized.address, "123 Example Street");
-  assert.equal(normalized.contactNumber, "+63 912 345 6789");
+  assert.equal(normalized.city, "Manila");
+  assert.equal(normalized.postalCode, "1000");
+  assert.equal(normalized.contactNumber, "+639123456789");
+  assert.equal(validateRegistration({ ...details, phoneCountry: "US", contactNumber: "(202) 555-0123", postalCode: "" }).contactNumber, "+12025550123");
+  assert.equal(validateRegistration({ ...details, contactNumber: "+63 912 345 6789", postalCode: undefined }).contactNumber, "+639123456789");
   assert.equal(validateRegistration({ ...details, address: "  " }), null);
   assert.equal(validateRegistration({ ...details, address: "address\0" }), null);
   assert.equal(validateRegistration({ ...details, address: "a".repeat(501) }), null);
   assert.equal(validateRegistration({ ...details, address: undefined }), null);
+  assert.equal(validateRegistration({ ...details, city: " " }), null);
+  assert.equal(validateRegistration({ ...details, country: " " }), null);
+  assert.equal(validateRegistration({ ...details, postalCode: "a".repeat(33) }), null);
+  assert.equal(validateRegistration({ ...details, phoneCountry: "ZZ" }), null);
   assert.equal(validateRegistration({ ...details, contactNumber: "" }), null);
-  assert.equal(validateRegistration({ ...details, contactNumber: "123-456" }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "123" }), null);
+  assert.equal(validateRegistration({ ...details, contactNumber: "+1 202 555 0123" }), null);
   assert.equal(validateRegistration({ ...details, contactNumber: "not a phone number" }), null);
   assert.equal(validateRegistration({ ...details, contactNumber: "1".repeat(21) }), null);
 });
 
-test("adds contact fields to existing registration records", { skip: process.env.RUN_REGISTRATION_DB_TESTS !== "1" }, async () => {
+test("adds structured fields without changing existing registration records", { skip: process.env.RUN_REGISTRATION_DB_TESTS !== "1" }, async () => {
   const schema = `registration_migration_${randomUUID().replaceAll("-", "")}`;
   const pool = new pg.Pool();
   const client = await pool.connect();
   try {
     await client.query(`CREATE SCHEMA ${schema}`);
     await client.query(`SET search_path TO ${schema}`);
-    await client.query("CREATE TABLE registration_attempts (id uuid PRIMARY KEY, full_name varchar(200) NOT NULL)");
+    await client.query("CREATE TABLE registration_attempts (id uuid PRIMARY KEY, full_name varchar(200) NOT NULL, address varchar(500), contact_number varchar(40))");
     const id = randomUUID();
-    await client.query("INSERT INTO registration_attempts (id, full_name) VALUES ($1, $2)", [id, "Existing Person"]);
+    await client.query("INSERT INTO registration_attempts (id, full_name, address, contact_number) VALUES ($1, $2, $3, $4)", [id, "Existing Person", "Existing combined address", "+63 912 345 6789"]);
     const migration = await readFile(new URL("../server/registration-schema.sql", import.meta.url), "utf8");
     await client.query(migration);
     await client.query(migration);
-    const result = await client.query("SELECT full_name, address, contact_number, account_role FROM registration_attempts WHERE id = $1", [id]);
-    assert.deepEqual(result.rows[0], { full_name: "Existing Person", address: null, contact_number: null, account_role: null });
+    const result = await client.query("SELECT full_name, address, city, country, postal_code, phone_country, contact_number, account_role FROM registration_attempts WHERE id = $1", [id]);
+    assert.deepEqual(result.rows[0], { full_name: "Existing Person", address: "Existing combined address", city: null, country: null, postal_code: null, phone_country: null, contact_number: "+63 912 345 6789", account_role: null });
     await assert.rejects(client.query("UPDATE registration_attempts SET account_role = 'admin' WHERE id = $1", [id]), { code: "23514" });
   } finally {
     await client.query("SET search_path TO public");
@@ -192,8 +205,8 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
     response = await post("/registration", details);
     assert.equal(response.status, 201);
     assert.equal((await response.json()).checkoutUrl, "https://checkout.paymongo.com/cs_test123");
-    const storedDetails = await pool.query("SELECT address, contact_number, account_role FROM registration_attempts WHERE username = $1", [details.username]);
-    assert.deepEqual(storedDetails.rows[0], { address: details.address, contact_number: details.contactNumber, account_role: "talent" });
+    const storedDetails = await pool.query("SELECT address, city, country, postal_code, phone_country, contact_number, account_role FROM registration_attempts WHERE username = $1", [details.username]);
+    assert.deepEqual(storedDetails.rows[0], { address: details.address, city: details.city, country: details.country, postal_code: details.postalCode, phone_country: details.phoneCountry, contact_number: "+639123456789", account_role: "talent" });
     const cookie = response.headers.get("set-cookie").split(";")[0];
     response = await post("/registration/checkout", {}, { cookie });
     assert.equal(response.status, 200);

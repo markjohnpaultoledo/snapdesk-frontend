@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, scrypt as callbackScrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { normalizeContactNumber } from "../shared/phone.mjs";
 
 const scrypt = promisify(callbackScrypt);
 const dummyHash = `scrypt$${"00".repeat(16)}$${"00".repeat(64)}`;
@@ -49,18 +50,21 @@ export function validPaymongoSignature(raw, header, secret, live) {
 
 export function validateRegistration(body, today = new Date()) {
   if (!body || typeof body !== "object") return null;
-  const { fullName, email, address, contactNumber, username, birthday, gender, password, accountRole } = body;
-  if ([fullName, email, address, contactNumber, username, birthday, gender, password].some((value) => typeof value !== "string")) return null;
+  const { fullName, email, address, city, country, postalCode = "", phoneCountry, contactNumber, username, birthday, gender, password, accountRole } = body;
+  if ([fullName, email, address, city, country, postalCode, phoneCountry, contactNumber, username, birthday, gender, password].some((value) => typeof value !== "string")) return null;
   const name = fullName.trim();
   const normalizedAddress = address.trim();
-  const normalizedContactNumber = contactNumber.trim();
-  const phoneDigits = normalizedContactNumber.replace(/\D/g, "").length;
+  const normalizedCity = city.trim();
+  const normalizedCountry = country.trim();
+  const normalizedPostalCode = postalCode.trim();
+  const normalizedContactNumber = normalizeContactNumber(phoneCountry, contactNumber.trim());
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedUsername = username.trim().toLowerCase();
   const [localPart] = normalizedEmail.split("@");
-  if (!name || name.length > 200 || !normalizedAddress || normalizedAddress.length > 500 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(normalizedAddress) ||
-      normalizedContactNumber.length > 40 || !/^[+0-9().\s-]+$/.test(normalizedContactNumber) ||
-      phoneDigits < 7 || phoneDigits > 20 ||
+  const invalidAddressText = (value, max) => value.length > max || /[\u0000-\u001f\u007f]/.test(value);
+  if (!name || name.length > 200 || !normalizedAddress || invalidAddressText(normalizedAddress, 500) ||
+      !normalizedCity || invalidAddressText(normalizedCity, 160) || !normalizedCountry || invalidAddressText(normalizedCountry, 160) ||
+      invalidAddressText(normalizedPostalCode, 32) || !normalizedContactNumber ||
       normalizedEmail.length > 254 || localPart.length > 64 || localPart.startsWith(".") || localPart.endsWith(".") || localPart.includes("..") ||
       !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(normalizedEmail) ||
       !/^[a-z0-9][a-z0-9._-]{2,63}$/.test(normalizedUsername) || !["male", "female"].includes(gender) || !["client", "talent"].includes(accountRole) ||
@@ -72,5 +76,5 @@ export function validateRegistration(body, today = new Date()) {
   const cutoffMonth = today.getUTCMonth();
   const cutoffDay = Math.min(today.getUTCDate(), new Date(Date.UTC(cutoffYear, cutoffMonth + 1, 0)).getUTCDate());
   if (date > new Date(Date.UTC(cutoffYear, cutoffMonth, cutoffDay))) return null;
-  return { fullName: name, email: normalizedEmail, address: normalizedAddress, contactNumber: normalizedContactNumber, username: normalizedUsername, birthday, gender, password, accountRole };
+  return { fullName: name, email: normalizedEmail, address: normalizedAddress, city: normalizedCity, country: normalizedCountry, postalCode: normalizedPostalCode, phoneCountry, contactNumber: normalizedContactNumber, username: normalizedUsername, birthday, gender, password, accountRole };
 }

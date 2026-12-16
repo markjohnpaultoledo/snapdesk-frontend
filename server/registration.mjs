@@ -184,9 +184,9 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     const passwordHash = await hashPassword(data.password);
     try {
       await pool.query(
-        `INSERT INTO registration_attempts (id, full_name, email, address, contact_number, username, birthday, gender, password_hash, status_token_hash, account_role)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [id, data.fullName, data.email, data.address, data.contactNumber, data.username, data.birthday, data.gender, passwordHash, digest(token), data.accountRole]
+        `INSERT INTO registration_attempts (id, full_name, email, address, city, country, postal_code, phone_country, contact_number, username, birthday, gender, password_hash, status_token_hash, account_role)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [id, data.fullName, data.email, data.address, data.city, data.country, data.postalCode || null, data.phoneCountry, data.contactNumber, data.username, data.birthday, data.gender, passwordHash, digest(token), data.accountRole]
       );
     } catch (error) {
       if (error.code === "23505") return res.status(409).json({ error: "Registration could not be started. If you already registered, sign in to continue." });
