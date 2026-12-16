@@ -324,7 +324,7 @@ export function AccountPage() {
         <Button type="submit" loading={choosingRole}>Save account type</Button>
       </form>}
       <nav aria-label="Account" className="mt-6 flex flex-wrap gap-4 text-sm">
-        {account.accountRole === "talent" && <><Link to="/jobs" className={linkStyle}>Find jobs</Link><Link to="/applications" className={linkStyle}>Your applications</Link></>}
+        {account.accountRole === "talent" && <><Link to="/jobs" className={linkStyle}>Find Work</Link><Link to="/applications" className={linkStyle}>Your applications</Link></>}
         {account.accountRole === "client" && <Link to="/client/jobs" className={linkStyle}>Manage your jobs</Link>}
         {account.accountRole && <Link to="/profile" className={linkStyle}>Your profile</Link>}
         {account.isAdmin && <Link to="/admin/jobs" className={linkStyle}>Manage jobs</Link>}

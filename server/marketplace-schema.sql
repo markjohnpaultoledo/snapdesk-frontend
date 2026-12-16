@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS freelancer_profiles (
   portfolio_url varchar(2048) NOT NULL DEFAULT '',
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE freelancer_profiles ADD COLUMN IF NOT EXISTS is_discoverable boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS job_posts (
   id uuid PRIMARY KEY,

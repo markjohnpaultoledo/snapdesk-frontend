@@ -95,7 +95,50 @@ test("authenticated marketplace supports staff jobs and private applications", {
     assert.equal((await post("/marketplace/profile", { ...profile, portfolioUrl: "javascript:alert(1)" }, "candidate")).status, 400);
     assert.equal((await post("/marketplace/profile", profile, "candidate")).status, 200);
     response = await get("/marketplace/profile", "candidate");
-    assert.equal((await response.json()).headline, profile.headline);
+    const savedProfile = await response.json();
+    assert.equal(savedProfile.headline, profile.headline);
+    assert.equal(savedProfile.is_discoverable, false);
+    assert.equal((await get("/marketplace/talent")).status, 401);
+    assert.equal((await get("/marketplace/talent", "candidate")).status, 403);
+    assert.equal((await get(`/marketplace/talent/${users.candidate.id}`, "candidate")).status, 403);
+    assert.equal((await (await get("/marketplace/talent", "client")).json()).items.length, 0);
+    assert.equal((await get(`/marketplace/talent/${users.candidate.id}`, "client")).status, 404);
+    assert.equal((await post("/marketplace/profile", { ...profile, isDiscoverable: "true" }, "candidate")).status, 400);
+    assert.equal((await post("/marketplace/profile", { ...profile, isDiscoverable: true }, "client")).status, 400);
+    assert.equal((await post("/marketplace/profile", { ...profile, isDiscoverable: true }, "candidate")).status, 200);
+    response = await get("/marketplace/talent?search=react", "client");
+    const directory = await response.json();
+    assert.deepEqual(directory.items.map((item) => item.id), [users.candidate.id]);
+    assert.deepEqual(Object.keys(directory.items[0]).sort(), ["bio", "full_name", "headline", "id", "skills"]);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.equal((await (await get("/marketplace/talent?search=%25", "client")).json()).items.length, 0);
+    assert.equal((await get("/marketplace/talent?page=0", "client")).status, 400);
+    response = await get(`/marketplace/talent/${users.candidate.id}`, "client");
+    const directoryProfile = await response.json();
+    assert.deepEqual(Object.keys(directoryProfile).sort(), ["bio", "full_name", "headline", "id", "portfolio_url", "skills"]);
+    assert.equal(directoryProfile.portfolio_url, profile.portfolioUrl);
+    assert.equal((await post("/marketplace/profile", profile, "candidate")).status, 200);
+    assert.equal((await (await get(`/marketplace/talent/${users.candidate.id}`, "client")).json()).id, users.candidate.id);
+    assert.equal((await post("/marketplace/profile", { ...profile, isDiscoverable: false }, "candidate")).status, 200);
+    assert.equal((await (await get("/marketplace/talent", "client")).json()).items.length, 0);
+    assert.equal((await get(`/marketplace/talent/${users.candidate.id}`, "client")).status, 404);
+    for (let i = 0; i < 21; i++) {
+      const id = randomUUID();
+      await pool.query(
+        `INSERT INTO registration_attempts (id, full_name, email, username, birthday, gender, password_hash, status_token_hash, paid_at, account_role)
+         VALUES ($1, $2, $3, $4, '1990-01-01', 'female', 'unused', $5, now(), 'talent')`,
+        [id, `Directory talent ${i}`, `directory${i}@example.com`, `directory${i}`, digest(randomToken())]
+      );
+      await pool.query("INSERT INTO accounts (id, verification_nonce, verification_expires_at) VALUES ($1, $2, now() + interval '1 day')", [id, randomToken()]);
+      await pool.query("INSERT INTO freelancer_profiles (account_id, is_discoverable) VALUES ($1, true)", [id]);
+    }
+    const firstTalentPage = await (await get("/marketplace/talent?page=1", "client")).json();
+    const secondTalentPage = await (await get("/marketplace/talent?page=2", "client")).json();
+    assert.equal(firstTalentPage.items.length, 20);
+    assert.equal(firstTalentPage.hasMore, true);
+    assert.equal(secondTalentPage.items.length, 1);
+    assert.equal(secondTalentPage.hasMore, false);
+    assert.ok(secondTalentPage.items.every((item) => !firstTalentPage.items.some((first) => first.id === item.id)));
     assert.equal((await post(`/marketplace/jobs/${jobId}/applications`, { coverLetter: "I can help." }, "candidate")).status, 201);
     assert.equal((await post(`/marketplace/jobs/${jobId}/applications`, { coverLetter: "Again" }, "candidate")).status, 409);
     response = await get("/marketplace/applications", "other");

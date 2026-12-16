@@ -55,6 +55,40 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     next();
   };
 
+  router.get("/talent", requireRole("client"), asyncRoute(async (req, res) => {
+    const page = pageNumber(req.query.page);
+    const search = req.query.search === undefined ? "" : text(req.query.search, 100, false);
+    if (!page || search === null) return res.status(400).json({ error: "Check your search filters." });
+    const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
+    const result = await pool.query(
+      `SELECT r.id, r.full_name, p.headline, p.bio, p.skills
+       FROM freelancer_profiles p
+       JOIN accounts a ON a.id = p.account_id
+       JOIN registration_attempts r ON r.id = a.id
+       WHERE r.account_role = 'talent' AND r.paid_at IS NOT NULL AND p.is_discoverable
+         AND ($1 = '' OR r.full_name ILIKE '%' || $1 || '%' OR p.headline ILIKE '%' || $1 || '%'
+              OR p.bio ILIKE '%' || $1 || '%'
+              OR EXISTS (SELECT 1 FROM unnest(p.skills) skill WHERE skill ILIKE '%' || $1 || '%'))
+       ORDER BY p.updated_at DESC, p.account_id DESC LIMIT $2 OFFSET $3`,
+      [escapedSearch, pageSize + 1, (page - 1) * pageSize]
+    );
+    res.set("Cache-Control", "private, no-store").json(pageResult(result.rows));
+  }));
+
+  router.get("/talent/:id", requireRole("client"), asyncRoute(async (req, res) => {
+    if (!uuid.test(req.params.id)) return res.status(404).json({ error: "Profile not found." });
+    const result = await pool.query(
+      `SELECT r.id, r.full_name, p.headline, p.bio, p.skills, p.portfolio_url
+       FROM freelancer_profiles p
+       JOIN accounts a ON a.id = p.account_id
+       JOIN registration_attempts r ON r.id = a.id
+       WHERE r.id = $1 AND r.account_role = 'talent' AND r.paid_at IS NOT NULL AND p.is_discoverable`,
+      [req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ error: "Profile not found or no longer available." });
+    res.set("Cache-Control", "private, no-store").json(result.rows[0]);
+  }));
+
   router.get("/jobs", requireRole("talent"), asyncRoute(async (req, res) => {
     const page = pageNumber(req.query.page);
     const search = req.query.search === undefined ? "" : text(req.query.search, 100, false);
@@ -101,7 +135,8 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     const result = await pool.query(
       `SELECT r.full_name, r.username, r.email, r.contact_number, r.account_role,
               COALESCE(p.headline, '') AS headline, COALESCE(p.bio, '') AS bio,
-              COALESCE(p.skills, '{}') AS skills, COALESCE(p.portfolio_url, '') AS portfolio_url
+              COALESCE(p.skills, '{}') AS skills, COALESCE(p.portfolio_url, '') AS portfolio_url,
+              COALESCE(p.is_discoverable, false) AS is_discoverable
        FROM registration_attempts r LEFT JOIN freelancer_profiles p ON p.account_id = r.id WHERE r.id = $1`,
       [req.account.id]
     );
@@ -113,6 +148,7 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
     const bio = text(req.body?.bio, 5000, false);
     const skills = skillsList(req.body?.skills);
     const portfolio = text(req.body?.portfolioUrl, 2048, false);
+    const discoverable = req.body?.isDiscoverable;
     let validPortfolio = portfolio === "";
     if (portfolio) {
       try {
@@ -122,15 +158,18 @@ export function createMarketplaceRouter({ pool, requireSession, allowedOrigin, r
         validPortfolio = false;
       }
     }
-    if (headline === null || bio === null || !skills || portfolio === null || !validPortfolio) {
+    if (headline === null || bio === null || !skills || portfolio === null || !validPortfolio ||
+        (discoverable !== undefined && typeof discoverable !== "boolean") ||
+        (req.account.account_role !== "talent" && discoverable === true)) {
       return res.status(400).json({ error: "Check your profile. Use up to 10 unique skills and an HTTPS portfolio link." });
     }
     await pool.query(
-      `INSERT INTO freelancer_profiles (account_id, headline, bio, skills, portfolio_url)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO freelancer_profiles (account_id, headline, bio, skills, portfolio_url, is_discoverable)
+       VALUES ($1, $2, $3, $4, $5, COALESCE($6, false))
        ON CONFLICT (account_id) DO UPDATE SET headline = EXCLUDED.headline, bio = EXCLUDED.bio,
-         skills = EXCLUDED.skills, portfolio_url = EXCLUDED.portfolio_url, updated_at = now()`,
-      [req.account.id, headline, bio, skills, portfolio]
+         skills = EXCLUDED.skills, portfolio_url = EXCLUDED.portfolio_url,
+         is_discoverable = COALESCE($6, freelancer_profiles.is_discoverable), updated_at = now()`,
+      [req.account.id, headline, bio, skills, portfolio, discoverable ?? null]
     );
     res.json({ saved: true });
   }));

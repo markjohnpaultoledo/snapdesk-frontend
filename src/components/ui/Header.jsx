@@ -63,6 +63,8 @@ const Header = ({ onSessionChange }) => {
   const navigationItems = [
     { name: 'Home', path: '/homepage', icon: 'Home' },
     { name: 'About', path: '/about', icon: 'Users' },
+    { name: 'Find Work', path: '/jobs', icon: 'Search' },
+    { name: 'Hire Talent', path: '/hire-talent', icon: 'UserSearch' },
     //{ name: 'Services', path: '/services', icon: 'Briefcase' },
     // { name: 'Portfolio', path: '/portfolio', icon: 'FolderOpen' },
     //{ name: 'Contact', path: '/contact', icon: 'Mail' }
@@ -235,7 +237,7 @@ const Header = ({ onSessionChange }) => {
           <Logo />
 
           {/* Desktop Navigation */}
-          <nav className="hidden lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:flex items-center space-x-1">
+          <nav className="hidden xl:absolute xl:left-1/2 xl:top-1/2 xl:-translate-x-1/2 xl:-translate-y-1/2 xl:flex items-center space-x-1">
             {navigationItems?.map((item) => (
               <NavLink key={item?.path} item={item} />
             ))}
@@ -260,7 +262,7 @@ const Header = ({ onSessionChange }) => {
             aria-label={isMobileMenuOpen ? "Close navigation" : "Open navigation"}
             aria-expanded={isMobileMenuOpen}
             aria-controls="mobile-navigation"
-            className="lg:hidden p-2 text-text-secondary hover:text-primary transition-colors duration-300 rounded-lg hover:bg-primary/5"
+            className="xl:hidden p-2 text-text-secondary hover:text-primary transition-colors duration-300 rounded-lg hover:bg-primary/5"
           >
             <Icon 
               name={isMobileMenuOpen ? "X" : "Menu"} 
@@ -273,10 +275,10 @@ const Header = ({ onSessionChange }) => {
       {isMobileMenuOpen && (
         <>
           <div 
-            className="fixed inset-x-0 top-16 bottom-0 bg-background/80 backdrop-blur-sm z-40 lg:hidden"
+            className="fixed inset-x-0 top-16 bottom-0 bg-background/80 backdrop-blur-sm z-40 xl:hidden"
             onClick={() => setIsMobileMenuOpen(false)}
           ></div>
-          <div id="mobile-navigation" className="fixed top-16 left-0 right-0 bg-background border-b border-border shadow-strong z-50 lg:hidden">
+          <div id="mobile-navigation" className="fixed top-16 left-0 right-0 bg-background border-b border-border shadow-strong z-50 xl:hidden">
             <nav className="px-4 py-6 space-y-2">
               {navigationItems?.map((item) => (
                 <NavLink key={item?.path} item={item} isMobile />

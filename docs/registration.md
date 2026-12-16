@@ -41,6 +41,12 @@ hosted checkout.
 - Talent can browse open jobs, maintain a profile, submit one application per
   job, and track its status. Clients can maintain a profile, publish and close
   their own jobs, and review their applicants. Staff can manage all jobs.
+  The Find Work navigation opens the Talent-only job search; each job's
+  “See more” link opens its details and application form.
+  Hire Talent is available to signed-in clients and lists only talent who opt
+  in on their profile. The directory shows their name, headline, bio, skills,
+  and portfolio link; email, phone, and address remain private. Talent can
+  withdraw from the directory by unchecking the setting and saving their profile.
   An application shares the talent's profile, email, and contact number with
   that job's client and staff, not other clients or the public. Messaging,
   contracts, and project payouts are not included.
@@ -95,6 +101,9 @@ provenance or SBOM attestations for compatibility with the Lambda function's
      ADD COLUMN IF NOT EXISTS country varchar(160),
      ADD COLUMN IF NOT EXISTS postal_code varchar(32),
      ADD COLUMN IF NOT EXISTS phone_country varchar(2);
+
+   ALTER TABLE snapdesk.freelancer_profiles
+     ADD COLUMN IF NOT EXISTS is_discoverable boolean NOT NULL DEFAULT false;
    ```
 
    Staff access is never assigned during registration. After an existing paid

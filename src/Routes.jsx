@@ -15,6 +15,7 @@ import VirtualAssistantPage from "pages/virtual-assistant";
 import JobDetailsPage from "pages/job-details";
 import { AccountPage, ForgotPasswordPage, PaymentReturnPage, RegistrationPage, ResetPasswordPage, SignInPage, VerifyEmailPage } from "pages/registration";
 import { JobsPage, JobPage, ProfilePage, ApplicationsPage, AdminJobsPage, AdminApplicationsPage, ClientJobsPage, ClientApplicationsPage } from "pages/marketplace";
+import HireTalentPage from "pages/marketplace/HireTalent";
 
 const Routes = () => {
   return (
@@ -43,6 +44,7 @@ const Routes = () => {
         <Route path="/account" element={<AccountPage />} />
         <Route path="/jobs" element={<JobsPage />} />
         <Route path="/jobs/:id" element={<JobPage />} />
+        <Route path="/hire-talent" element={<HireTalentPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/applications" element={<ApplicationsPage />} />
         <Route path="/client/jobs" element={<ClientJobsPage />} />
