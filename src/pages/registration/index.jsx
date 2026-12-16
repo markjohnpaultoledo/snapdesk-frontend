@@ -5,7 +5,7 @@ import Button from "../../components/ui/Button";
 import Header from "../../components/ui/Header";
 import Footer from "../../components/ui/Footer";
 
-async function request(path, body) {
+export async function request(path, body) {
   const response = await fetch(`/api${path}`, body === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -13,7 +13,11 @@ async function request(path, body) {
   });
   if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("The service is unavailable. Please try again later.");
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Something went wrong. Please try again.");
+  if (!response.ok) {
+    const error = new Error(result.error || "Something went wrong. Please try again.");
+    error.status = response.status;
+    throw error;
+  }
   return result;
 }
 
@@ -23,11 +27,11 @@ function openCheckout(url) {
   window.location.assign(parsed.href);
 }
 
-function Page({ children }) {
+export function Page({ children, wide = false }) {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="mx-auto max-w-2xl px-4 pb-20 pt-28 sm:px-6">
+      <main className={`mx-auto ${wide ? "max-w-6xl" : "max-w-2xl"} px-4 pb-20 pt-28 sm:px-6`}>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">{children}</div>
       </main>
       <Footer />
@@ -35,10 +39,10 @@ function Page({ children }) {
   );
 }
 
-const linkStyle = "font-medium text-primary underline";
-const inputStyle = "mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30";
+export const linkStyle = "font-medium text-primary underline";
+export const inputStyle = "mt-2 block w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30";
 
-function Message({ children, error = false }) {
+export function Message({ children, error = false }) {
   return <p role={error ? "alert" : "status"} className={error ? "rounded-lg bg-red-50 p-4 text-sm text-red-800" : "text-sm text-slate-600"}>{children}</p>;
 }
 
@@ -293,6 +297,15 @@ export function AccountPage() {
     <h1 className="mb-4 text-2xl font-bold text-slate-900">Your account</h1>
     {error && <Message error>{error} <Link to="/sign-in" className={linkStyle}>Sign in</Link></Message>}
     {!account && !error && <Message>Loading your account…</Message>}
-    {account && <><p className="text-slate-700">Welcome, {account.fullName}.</p><Button className="mt-6" variant="outline" onClick={signOut}>Sign out</Button></>}
+    {account && <>
+      <p className="text-slate-700">Welcome, {account.fullName}.</p>
+      <nav aria-label="Account" className="mt-6 flex flex-wrap gap-4 text-sm">
+        <Link to="/jobs" className={linkStyle}>Find jobs</Link>
+        <Link to="/profile" className={linkStyle}>Your profile</Link>
+        <Link to="/applications" className={linkStyle}>Your applications</Link>
+        {account.isAdmin && <Link to="/admin/jobs" className={linkStyle}>Manage jobs</Link>}
+      </nav>
+      <Button className="mt-6" variant="outline" onClick={signOut}>Sign out</Button>
+    </>}
   </Page>;
 }

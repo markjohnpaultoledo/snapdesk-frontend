@@ -154,6 +154,7 @@ test("paid checkout creates one account, retries email, and gates sign-in on ver
   let server;
   try {
     await pool.query(await readFile(new URL("../server/registration-schema.sql", import.meta.url), "utf8"));
+    await pool.query(await readFile(new URL("../server/marketplace-schema.sql", import.meta.url), "utf8"));
     assert.equal((await pool.query("SELECT current_schema()")).rows[0].current_schema, schema);
     const app = express();
     app.use("/api", createRegistrationRouter({

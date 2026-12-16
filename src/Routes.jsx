@@ -14,6 +14,7 @@ import TermsAndConditions from "pages/terms-conditions";
 import VirtualAssistantPage from "pages/virtual-assistant";
 import JobDetailsPage from "pages/job-details";
 import { AccountPage, ForgotPasswordPage, PaymentReturnPage, RegistrationPage, ResetPasswordPage, SignInPage, VerifyEmailPage } from "pages/registration";
+import { JobsPage, JobPage, ProfilePage, ApplicationsPage, AdminJobsPage, AdminApplicationsPage } from "pages/marketplace";
 
 const Routes = () => {
   return (
@@ -40,6 +41,12 @@ const Routes = () => {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/jobs" element={<JobsPage />} />
+        <Route path="/jobs/:id" element={<JobPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/applications" element={<ApplicationsPage />} />
+        <Route path="/admin/jobs" element={<AdminJobsPage />} />
+        <Route path="/admin/jobs/:id/applications" element={<AdminApplicationsPage />} />
         <Route path="*" element={<NotFound />} />
       </RouterRoutes>
       </ErrorBoundary>

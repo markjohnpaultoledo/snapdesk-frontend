@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import Header from '../../components/ui/Header';
+import RegistrationPrompt from './components/RegistrationPrompt';
 import HeroSection from './components/HeroSection';
 import WhyPhilippinesStrip from './components/WhyPhilippinesStrip';
 import ServicesPreview from './components/ServicesPreview';
@@ -13,6 +15,9 @@ import NewsletterSignup from './components/NewsletterSignup';
 import Footer from '../../components/ui/Footer';
 
 const Homepage = () => {
+  const [isSignedIn, setIsSignedIn] = useState(null);
+  const location = useLocation();
+
   useEffect(() => {
     // Smooth scroll behavior
     document.documentElement.style.scrollBehavior = 'smooth';
@@ -49,7 +54,8 @@ const Homepage = () => {
       className="min-h-screen bg-background"
     >
       {/* Header */}
-      <Header />
+      <Header onSessionChange={setIsSignedIn} />
+      <RegistrationPrompt key={location.key} isSignedIn={isSignedIn} />
       {/* Main Content */}
       <main className="relative pt-16">
 

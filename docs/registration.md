@@ -7,6 +7,8 @@ hosted checkout.
 
 ## Flow and components
 
+- The homepage shows a dismissible registration prompt to signed-out visitors
+  on each visit when registration is enabled. It states the registration fee.
 - `/register` renders `RegistrationForm`. Its props are `onSubmit(details)`,
   `submitting`, `error`, and `verificationRequired`; its caller owns requests,
   navigation, and errors.
@@ -28,6 +30,14 @@ hosted checkout.
   Using a reset link also verifies the address.
 - An unpaid user can sign in with their username and password to resume their
   existing checkout. Contact support if those credentials are lost.
+- Paid accounts stay signed in for up to seven days unless the session is
+  revoked. The navigation shows Account instead of Register and Sign in while
+  a valid session exists.
+- Signed-in accounts can browse open jobs, edit a professional profile, submit
+  one application per job, and track its status. Staff can publish or close
+  jobs and review applicants. A submitted application gives staff access to the
+  applicant's profile, email, and contact number; these details are not public
+  job-listing data. Messaging, contracts, and project payouts are not included.
 
 Example:
 
@@ -35,7 +45,7 @@ Example:
 <RegistrationForm onSubmit={handleRegistration} submitting={loading} error={error} verificationRequired={verificationRequired} />
 ```
 
-Server routes are under `/api/registration`, `/api/auth`, and
+Server routes are under `/api/registration`, `/api/auth`, `/api/marketplace`, and
 `/api/webhooks/paymongo`. JSON mutation requests require the configured origin.
 Authentication and registration status use separate HTTP-only cookies.
 
@@ -45,18 +55,20 @@ The deployment workflow builds a single `linux/amd64` image without Buildx
 provenance or SBOM attestations for compatibility with the Lambda function's
 `x86_64` architecture and supported image manifests.
 
-1. Apply `server/registration-schema.sql` using a migration role against the
-   intended PostgreSQL database before deploying this version or enabling
-   registration. Reapply it to existing installations to add the address and
-   contact number columns without changing existing records. The application
-   database user needs access to the schema and the four created tables. For a
+1. Apply `server/registration-schema.sql` and `server/marketplace-schema.sql`
+   in that order using a migration role against the intended PostgreSQL
+   database **before deploying** this version. The latter adds the staff role,
+   profiles, jobs, and applications; sign-in sessions require the new column.
+   The scripts can be reapplied without changing existing registration records.
+   The application database user needs access to the schema and tables. For a
    schema named `snapdesk`, set `DATABASE_URL` securely to the PostgreSQL URL
    **without** its `schema` query parameter, then run:
 
    ```sh
    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction \
      -c 'CREATE SCHEMA IF NOT EXISTS snapdesk; SET search_path TO snapdesk;' \
-     -f server/registration-schema.sql
+     -f server/registration-schema.sql \
+     -f server/marketplace-schema.sql
    ```
 
    `psql` does not understand the `schema` URL parameter. For the application,
@@ -65,6 +77,23 @@ provenance or SBOM attestations for compatibility with the Lambda function's
    be a lowercase unquoted identifier and cannot be combined with a URL
    `options` parameter. Without `schema`, the database user's default search
    path is used.
+   Grant the application role the necessary access to the new marketplace
+   tables if the migration role owns them. Do not grant public access.
+
+   Staff access is never assigned during registration. After an existing paid
+   account has been authenticated and its owner confirmed, a database
+   administrator can grant it explicitly (replace the placeholder username):
+
+   ```sql
+   UPDATE snapdesk.accounts AS a SET is_admin = true
+   FROM snapdesk.registration_attempts AS r
+   WHERE a.id = r.id AND r.paid_at IS NOT NULL AND r.username = 'staff-username';
+   ```
+
+   Set `is_admin = false` to revoke staff access; the next request checks the
+   current database role. Staff authentication currently has no MFA: restrict
+   database access, use strong staff credentials, and add MFA before relying on
+   this administration interface for sensitive production operations.
 2. Configure these server-side fields, either as Lambda environment variables
    or in an AWS Secrets Manager JSON string:
 
@@ -126,10 +155,11 @@ server on `PORT=8081`, and run `npm start` for the Vite proxy on port 8080.
 Set `APP_ORIGIN=http://localhost:8080`. Use an isolated test database and a
 test-mode PayMongo key. The server requires HTTPS outside local development.
 
-Run `npm run test:registration` for unit tests. To include database integration
-tests, point standard PostgreSQL `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE`
-environment variables at a disposable test database and set
-`RUN_REGISTRATION_DB_TESTS=1`. Tests create and remove their own test schema.
+Run `node --test test/registration.test.mjs test/marketplace.test.mjs` for
+tests. To include database integration tests, point standard PostgreSQL
+`PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` environment variables at a
+disposable test database and set `RUN_REGISTRATION_DB_TESTS=1`. Tests create
+and remove their own test schema.
 
 ## Before accepting real payments
 

@@ -1,6 +1,7 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { digest, hashPassword, randomToken, resetSigningKey, validPaymongoSignature, validVerificationToken, validateRegistration, verificationToken, verifyPassword } from "./registration-security.mjs";
+import { createMarketplaceRouter } from "./marketplace.mjs";
 
 const AMOUNT = 10000;
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -23,10 +24,10 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     next();
   };
   const rateLimit = (kind, limit) => asyncRoute(async (req, res, next) => {
-    const identity = typeof req.body?.username === "string" ? req.body.username.trim().toLowerCase().slice(0, 64)
+    const identity = req.account?.id || (typeof req.body?.username === "string" ? req.body.username.trim().toLowerCase().slice(0, 64)
       : typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase().slice(0, 254)
         : typeof req.body?.token === "string" ? req.body.token.slice(0, 36)
-        : cookieValue(req, "registration") || req.ip;
+        : cookieValue(req, "registration") || req.ip);
     const key = digest(`${kind}:${identity}`);
     const result = await pool.query(
       `INSERT INTO registration_rate_limits (key) VALUES ($1)
@@ -158,6 +159,20 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     res.json({ received: true });
   }));
 
+  const requireSession = asyncRoute(async (req, res, next) => {
+    const token = cookieValue(req, "session");
+    if (!token) return res.status(401).json({ error: "Not signed in." });
+    const result = await pool.query(
+      `SELECT a.id, a.is_admin, r.full_name, r.username FROM account_sessions s
+       JOIN accounts a ON a.id = s.account_id JOIN registration_attempts r ON r.id = a.id
+       WHERE s.token_hash = $1 AND s.expires_at > now()
+         AND (NOT $2::boolean OR a.email_verified_at IS NOT NULL)`, [digest(token), config.requireEmailVerification]
+    );
+    if (!result.rows.length) return res.status(401).json({ error: "Not signed in." });
+    req.account = result.rows[0];
+    next();
+  });
+  router.use("/marketplace", createMarketplaceRouter({ pool, requireSession, allowedOrigin, rateLimit }));
   router.use(express.json({ limit: "16kb" }));
   router.get("/registration/config", (req, res) => res.json({ enabled: true, verificationRequired: config.requireEmailVerification }));
 
@@ -280,19 +295,10 @@ export function createRegistrationRouter({ pool, config, sendMail, createCheckou
     res.json({ status: "signed_in" });
   }));
 
-  router.get("/auth/session", asyncRoute(async (req, res) => {
+  router.get("/auth/session", requireSession, (req, res) => {
     res.set("Cache-Control", "no-store");
-    const token = cookieValue(req, "session");
-    if (!token) return res.status(401).json({ error: "Not signed in." });
-    const result = await pool.query(
-      `SELECT r.full_name, r.username FROM account_sessions s
-       JOIN accounts a ON a.id = s.account_id JOIN registration_attempts r ON r.id = a.id
-       WHERE s.token_hash = $1 AND s.expires_at > now()
-         AND (NOT $2::boolean OR a.email_verified_at IS NOT NULL)`, [digest(token), config.requireEmailVerification]
-    );
-    if (!result.rows.length) return res.status(401).json({ error: "Not signed in." });
-    res.json({ fullName: result.rows[0].full_name, username: result.rows[0].username });
-  }));
+    res.json({ fullName: req.account.full_name, username: req.account.username, isAdmin: req.account.is_admin });
+  });
 
   router.post("/auth/sign-out", allowedOrigin, asyncRoute(async (req, res) => {
     const token = cookieValue(req, "session");

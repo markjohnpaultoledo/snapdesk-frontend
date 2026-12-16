@@ -3,9 +3,11 @@ import { Link, useLocation } from 'react-router-dom';
 import Icon from '../AppIcon';
 import Button from './Button';
 
-const Header = () => {
+const Header = ({ onSessionChange }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(null);
+  const [sessionError, setSessionError] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
@@ -17,6 +19,47 @@ const Header = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let controller;
+    const checkSession = () => {
+      controller?.abort();
+      controller = new AbortController();
+      setIsSignedIn(null);
+      setSessionError(false);
+      onSessionChange?.(null);
+      fetch('/api/auth/session', { cache: 'no-store', signal: controller.signal }).then(async (response) => {
+        if (response.status === 401) return false;
+        if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+          throw new Error(`Session check failed (${response.status})`);
+        }
+        const account = await response.json();
+        if (typeof account?.username !== 'string') throw new Error('Invalid session response');
+        return true;
+      }).then((signedIn) => {
+        if (active) {
+          setIsSignedIn(signedIn);
+          onSessionChange?.(signedIn);
+        }
+      }).catch((error) => {
+        if (active && error.name !== 'AbortError') {
+          setSessionError(true);
+          console.error('Unable to check account session:', error.message);
+        }
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') checkSession();
+    };
+    checkSession();
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      active = false;
+      controller?.abort();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [location.pathname, onSessionChange]);
+
   const navigationItems = [
     { name: 'Home', path: '/homepage', icon: 'Home' },
     { name: 'About', path: '/about', icon: 'Users' },
@@ -26,7 +69,11 @@ const Header = () => {
   ];
 
   const registerItem = { name: 'Register', path: '/register', icon: 'UserPlus', fullPage: true };
-  const signInItem = { name: 'Sign in', path: '/sign-in', icon: 'LogIn', fullPage: true };
+  const signInItem = sessionError
+    ? { name: 'Account unavailable', path: '/account', icon: 'User', fullPage: true }
+    : isSignedIn
+      ? { name: 'Account', path: '/account', icon: 'User', fullPage: true }
+      : { name: 'Sign in', path: '/sign-in', icon: 'LogIn', fullPage: true };
 
   const secondaryItems = [
     { name: 'Virtual Assistant', path: '/virtual-assistant', icon: 'BookOpen' },
@@ -193,12 +240,12 @@ const Header = () => {
               <NavLink key={item?.path} item={item} />
             ))}
             <MoreDropdown />
-            <NavLink item={registerItem} />
+            {isSignedIn === false && <NavLink item={registerItem} />}
           </nav>
 
           {/* CTA Button */}
           <div className="hidden md:flex items-center space-x-4">
-                  <NavLink item={signInItem} />
+                  {(isSignedIn !== null || sessionError) && <NavLink item={signInItem} />}
                   <Link to="/contact">
                     <Button variant="outline" size="sm" className="btn-magnetic">
                       <Icon name="Calendar" size={16} className="mr-2" />
@@ -226,7 +273,7 @@ const Header = () => {
       {isMobileMenuOpen && (
         <>
           <div 
-            className="fixed inset-0 bg-background/80 backdrop-blur-sm z-40 lg:hidden"
+            className="fixed inset-x-0 top-16 bottom-0 bg-background/80 backdrop-blur-sm z-40 lg:hidden"
             onClick={() => setIsMobileMenuOpen(false)}
           ></div>
           <div id="mobile-navigation" className="fixed top-16 left-0 right-0 bg-background border-b border-border shadow-strong z-50 lg:hidden">
@@ -240,10 +287,10 @@ const Header = () => {
                   <NavLink key={item?.path} item={item} isMobile />
                 ))}
               </div>
-              <NavLink item={registerItem} isMobile />
+              {isSignedIn === false && <NavLink item={registerItem} isMobile />}
               <div className="flex items-center gap-2">
                 <div className="flex-1">
-                  <NavLink item={signInItem} isMobile />
+                  {(isSignedIn !== null || sessionError) && <NavLink item={signInItem} isMobile />}
                 </div>
                 <Link to="/contact" className="flex-1" onClick={() => setIsMobileMenuOpen(false)}>
                   <Button variant="outline" size="sm" className="btn-magnetic w-full">

@@ -42,6 +42,7 @@ const PrivacyPage = () => {
                     <li>Name, contact details, and business information</li>
                     <li>Payment and billing details</li>
                     <li>Account registration details, including username, date of birth, gender, password hash, and payment and email verification status</li>
+                    <li>Professional profiles, portfolio links, skills, and job applications</li>
                     <li>Communications and feedback</li>
                     <li>Website and usage data (via analytics)</li>
                     <li>We collect this information directly from you when you visit our website, fill out forms, or engage our services.</li>
@@ -52,6 +53,7 @@ const PrivacyPage = () => {
                     <li>Deliver Virtual Assistant and IT Support services</li>
                     <li>Communicate with you about inquiries, updates, or payments</li>
                     <li>Create and secure accounts, confirm registration payments, and support account recovery and email verification</li>
+                    <li>Review job applications and manage opportunities</li>
                     <li>Improve our website and client experience</li>
                     <li>Send occasional updates or offers (only with your consent)</li>
                     <li>Comply with Australian laws and regulations</li>

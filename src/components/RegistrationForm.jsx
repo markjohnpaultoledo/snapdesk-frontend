@@ -143,7 +143,7 @@ export default function RegistrationForm({ onSubmit, submitting = false, error, 
           <span>₱100.00</span>
         </div>
         <p className="mt-2 text-sm text-slate-600">
-          Join SnapDesk to explore job listings and client requirements as these features become available.
+          Join SnapDesk to explore job listings and client requirements.
         </p>
         <p className="mt-2 text-sm text-slate-600">
           Once payment is confirmed, we&apos;ll create your account.
